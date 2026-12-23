@@ -1,3 +1,5 @@
+import { supabase } from '../../lib/supabase';
+import { allowance, belowAverage, claimSearches } from '../../lib/scout-budget';
 import type { APIRoute } from 'astro';
 import { processDeal } from '../../lib/engine';
 import { getCarrierTier, normalizeAirlineName } from '../../lib/airlines';
@@ -18,13 +20,11 @@ type ScoutCandidate = {
     end_date?: string;
     originGroup: OriginGroup;
     lane: 'regional-legacy' | 'regional-value' | 'major-legacy' | 'major-value' | 'premium';
-    benchmarkLow: number;
-    benchmarkHigh: number;
+    average: number;
     estimatedDiscountPct: number;
-    benchmarkSource: 'serpapi_average_price' | 'scout_estimate';
+    benchmarkSource: 'serpapi_average_price';
     stops?: number;
     durationMinutes?: number;
-    valueScore: number;
 };
 
 export const PRIMARY_TX_AIRPORTS = [
@@ -42,39 +42,6 @@ function rotateOrigins(origins: string[], count: number, slot: number): string[]
     }
 
     return selected;
-}
-
-function percentile(sortedValues: number[], point: number): number {
-    if (sortedValues.length === 0) return 0;
-
-    const index = (sortedValues.length - 1) * point;
-    const lowerIndex = Math.floor(index);
-    const upperIndex = Math.ceil(index);
-
-    if (lowerIndex === upperIndex) return sortedValues[lowerIndex];
-
-    const weight = index - lowerIndex;
-    return sortedValues[lowerIndex] + (sortedValues[upperIndex] - sortedValues[lowerIndex]) * weight;
-}
-
-function estimateBenchmark(price: number, airline: string, originGroup: OriginGroup, priceStats: { median: number; p75: number }) {
-    const tier = getCarrierTier(airline);
-    const multiplier = {
-        premium: 1.9,
-        legacy: 1.55,
-        hybrid: 1.45,
-        regional: 1.4,
-        unknown: 1.35,
-        ulcc: 1.2,
-    }[tier];
-    const originFloor = originGroup === 'major' ? 220 : 140;
-    const floor = Math.max(originFloor, Math.round(price * multiplier), Math.round(priceStats.median));
-    const ceilingBase = Math.max(priceStats.p75, floor);
-    const ceilingMultiplier = tier === 'premium' ? 1.45 : originGroup === 'major' ? 1.3 : 1.22;
-    const benchmarkLow = Math.max(price + 35, floor);
-    const benchmarkHigh = Math.max(benchmarkLow + 80, Math.round(ceilingBase * ceilingMultiplier));
-
-    return { benchmarkLow, benchmarkHigh };
 }
 
 function getLane(originGroup: OriginGroup, airline: string, price: number): ScoutCandidate['lane'] {
@@ -120,6 +87,8 @@ function extractDestinations(data: any): any[] {
             share_flights_url: deal.share_flights_url || deal.flight_link || deal.booking_link || deal.link,
             destination_id: deal.destination_id || deal.arrival_airport_code || deal.arrival_airport?.id,
             arrival_airport_code: deal.arrival_airport_code,
+            start_date: deal.start_date || deal.outbound_date,
+            end_date: deal.end_date || deal.return_date,
             average_price: deal.average_price,
             discount_percentage: deal.discount_percentage,
             stops: deal.stops,
@@ -129,18 +98,6 @@ function extractDestinations(data: any): any[] {
 }
 
 function buildCandidates(origin: string, originGroup: OriginGroup, destinations: any[]): ScoutCandidate[] {
-    const prices = destinations
-        .map((destination) => Number(destination.flight_price))
-        .filter((price) => Number.isFinite(price) && price > 0)
-        .sort((a, b) => a - b);
-
-    if (prices.length === 0) return [];
-
-    const priceStats = {
-        median: percentile(prices, 0.5),
-        p75: percentile(prices, 0.75),
-    };
-
     return destinations
         .map((destination) => {
             const price = Number(destination.flight_price);
@@ -148,38 +105,9 @@ function buildCandidates(origin: string, originGroup: OriginGroup, destinations:
 
             const airline = normalizeAirlineName(destination.airline || 'Multiple Airlines');
             const lane = getLane(originGroup, airline, price);
-            const { benchmarkLow, benchmarkHigh } = estimateBenchmark(price, airline, originGroup, priceStats);
-            const sourceAveragePrice = Number(destination.average_price);
-            const hasSourceBenchmark = Number.isFinite(sourceAveragePrice) && sourceAveragePrice > price;
-            const sourceDiscount = Number(destination.discount_percentage);
-            const hasSourceDiscount = Number.isFinite(sourceDiscount) && sourceDiscount > 0;
-            const finalBenchmarkLow = hasSourceBenchmark
-                ? Math.max(price + 35, Math.round(sourceAveragePrice * 0.85))
-                : benchmarkLow;
-            const finalBenchmarkHigh = hasSourceBenchmark
-                ? Math.max(finalBenchmarkLow + 80, Math.round(sourceAveragePrice * 1.15))
-                : benchmarkHigh;
-            const benchmarkMid = Math.round((finalBenchmarkLow + finalBenchmarkHigh) / 2);
-            const estimatedDiscountPct = hasSourceDiscount
-                ? Math.round(sourceDiscount)
-                : Math.max(0, Math.round(((benchmarkMid - price) / benchmarkMid) * 100));
-            const carrierBonus = {
-                premium: 18,
-                legacy: 14,
-                hybrid: 10,
-                regional: 8,
-                unknown: 4,
-                ulcc: 0,
-            }[getCarrierTier(airline)];
-            const laneBonus = {
-                premium: 16,
-                'major-legacy': 14,
-                'regional-legacy': 12,
-                'major-value': 8,
-                'regional-value': 6,
-            }[lane];
-            const valueScore = estimatedDiscountPct + carrierBonus + laneBonus;
-
+            const average = Number(destination.average_price);
+            if (!belowAverage(price, average)) return null;
+            const estimatedDiscountPct = Math.round(100 * (average - price) / average);
             return {
                 origin,
                 destination: destination.name,
@@ -191,63 +119,19 @@ function buildCandidates(origin: string, originGroup: OriginGroup, destinations:
                 end_date: destination.end_date,
                 originGroup,
                 lane,
-                benchmarkLow: finalBenchmarkLow,
-                benchmarkHigh: finalBenchmarkHigh,
+                average,
                 estimatedDiscountPct,
-                benchmarkSource: hasSourceBenchmark ? 'serpapi_average_price' : 'scout_estimate',
+                benchmarkSource: 'serpapi_average_price',
                 stops: Number.isFinite(Number(destination.stops)) ? Number(destination.stops) : undefined,
                 durationMinutes: Number.isFinite(Number(destination.flight_duration)) ? Number(destination.flight_duration) : undefined,
-                valueScore,
             } satisfies ScoutCandidate;
         })
-        .filter((candidate): candidate is ScoutCandidate => candidate !== null)
-        .filter((candidate) => {
-            if (candidate.lane === 'premium') return candidate.estimatedDiscountPct >= 15 || candidate.price <= 2400;
-            if (candidate.lane === 'major-legacy' || candidate.lane === 'regional-legacy') return candidate.estimatedDiscountPct >= 22;
-            return candidate.estimatedDiscountPct >= 18;
-        });
+        .filter((candidate): candidate is ScoutCandidate => candidate !== null);
 }
 
 function selectTopDeals(candidates: ScoutCandidate[]): ScoutCandidate[] {
-    const laneLimits: Array<{ lane: ScoutCandidate['lane']; limit: number }> = [
-        { lane: 'regional-legacy', limit: 1 },
-        { lane: 'major-legacy', limit: 2 },
-        { lane: 'regional-value', limit: 1 },
-        { lane: 'major-value', limit: 1 },
-        { lane: 'premium', limit: 1 },
-    ];
-    const selected: ScoutCandidate[] = [];
-    const seenAirlines = new Set<string>();
-    const seenRoutes = new Set<string>();
-    const sorted = [...candidates].sort((a, b) => b.valueScore - a.valueScore || a.price - b.price);
-
-    const tryAddCandidate = (candidate: ScoutCandidate) => {
-        const airlineKey = normalizeAirlineName(candidate.airline).toLowerCase();
-        const routeKey = `${candidate.origin}-${candidate.destination.toLowerCase()}-${airlineKey}`;
-        if (seenAirlines.has(airlineKey) || seenRoutes.has(routeKey)) return false;
-
-        selected.push(candidate);
-        seenAirlines.add(airlineKey);
-        seenRoutes.add(routeKey);
-        return true;
-    };
-
-    for (const { lane, limit } of laneLimits) {
-        const laneCandidates = sorted.filter((candidate) => candidate.lane === lane).slice(0, 8);
-        let laneCount = 0;
-
-        for (const candidate of laneCandidates) {
-            if (laneCount >= limit) break;
-            if (tryAddCandidate(candidate)) laneCount++;
-        }
-    }
-
-    for (const candidate of sorted) {
-        if (selected.length >= 8) break;
-        tryAddCandidate(candidate);
-    }
-
-    return selectDiverseCandidates(selected, 5);
+    const sorted = [...candidates].sort((a, b) => a.price / a.average - b.price / b.average || a.price - b.price);
+    return selectDiverseCandidates(sorted, 5);
 }
 
 export const GET: APIRoute = async ({ request }) => {
@@ -269,14 +153,14 @@ export const GET: APIRoute = async ({ request }) => {
         const shadowTripLength = shadowProfiles.includes(requestedTripLength)
             ? requestedTripLength
             : shadowProfiles[Math.floor(Date.now() / (24 * 60 * 60 * 1000)) % shadowProfiles.length];
-        const sourceEngine = isShadow ? 'google_flights_deals' : 'google_travel_explore';
+        const sourceEngine = 'google_flights_deals';
         const readOnly = isDryRun || isShadow;
 
         // Check for a secret to prevent random people from triggering this
         const cronSecret = import.meta.env.CRON_SECRET || process.env.CRON_SECRET;
         const authHeader = request.headers.get('Authorization');
 
-        if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+        if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
             return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
         }
 
@@ -287,7 +171,7 @@ export const GET: APIRoute = async ({ request }) => {
             ],
             major: ["DFW", "IAH", "AUS", "SAT", "HOU", "DAL"]
         };
-        const scanSlot = Math.floor(Date.now() / (12 * 60 * 60 * 1000));
+        const scanSlot = Math.floor(Date.now() / (24 * 60 * 60 * 1000));
         if (isShadow && !originOverride) {
             return new Response(JSON.stringify({
                 error: 'Shadow mode requires one origin per request.',
@@ -298,10 +182,25 @@ export const GET: APIRoute = async ({ request }) => {
             ? [originOverride]
             : [
                 ...rotateOrigins(originPools.regional, 2, scanSlot * 2),
-                ...rotateOrigins(originPools.major, 2, scanSlot)
+                ...rotateOrigins(originPools.major, 2, scanSlot * 2)
             ];
 
-        console.log(`🦅 Regional Scout scanning Google Flights (via SerpApi) across balanced Texas lanes...`);
+        const account = await fetch('https://serpapi.com/account.json?' + new URLSearchParams({api_key: serpApiKey}), {cache: 'no-store'});
+        if (!account.ok) throw new Error('Scout account check failed');
+        const now = new Date();
+        const balance = await account.json();
+        const cap = allowance(balance, now);
+        if (urlParams.get('budget') === 'true') {
+            return Response.json({
+                sourceEngine, dailyLimit: cap, remaining: balance.total_searches_left,
+                renewal: balance.plan_renewal_date, plannedOrigins: scoutList.slice(0, cap)
+            }, {headers: {'Cache-Control': 'no-store'}});
+        }
+        const slots = await claimSearches(supabase.storage, now.toISOString().slice(0, 10), scoutList.length, cap);
+        if (!slots) return Response.json({skipped: true, reason: 'Scout free-plan budget or daily limit'});
+        if (slots < scoutList.length && scanSlot % 2) scoutList.reverse();
+        scoutList.length = slots;
+        const tripLength = isShadow ? shadowTripLength : '5,9';
         let allDealsFound: ScoutCandidate[] = [];
 
         console.log(`   📍 Selected batch for this sweep: ${scoutList.join(', ')}`);
@@ -314,14 +213,13 @@ export const GET: APIRoute = async ({ request }) => {
                 hl: 'en',
                 api_key: serpApiKey
             });
-            if (isShadow) {
-                params.set('trip_length', shadowTripLength);
-            }
+            params.set('trip_length', tripLength);
 
             const url = `https://serpapi.com/search.json?${params.toString()}`;
 
             const res = await fetch(url);
             const data = await res.json();
+            if (!res.ok || data.error || !Array.isArray(data.deals)) throw new Error('Scout Deals lookup failed');
 
             const destinations = extractDestinations(data);
             if (destinations.length > 0) {
@@ -338,12 +236,12 @@ export const GET: APIRoute = async ({ request }) => {
                     dryRun: isDryRun,
                     shadow: isShadow,
                     sourceEngine,
-                    tripLength: isShadow ? shadowTripLength : null,
+                    tripLength,
                     selectedOrigins: scoutList,
                     dealsFound: 0,
                     topDeals: [],
                     sideEffects: {
-                        processDealCalled: false,
+                        creditSlotsReserved: slots, processDealCalled: false,
                         supabaseWrites: false,
                         discordAlerts: false,
                         resendDrafts: false,
@@ -390,14 +288,14 @@ export const GET: APIRoute = async ({ request }) => {
                 dryRun: isDryRun,
                 shadow: isShadow,
                 sourceEngine,
-                tripLength: isShadow ? shadowTripLength : null,
+                tripLength,
                 validation: shouldValidateWithFli ? 'fli' : 'none',
                 selectedOrigins: scoutList,
                 dealsFound: allDealsFound.length,
                 topDeals: validatedDeals,
                 observations: observationResult,
                 sideEffects: {
-                    processDealCalled: false,
+                    creditSlotsReserved: slots, processDealCalled: false,
                     supabaseWrites: observationResult.persisted,
                     discordAlerts: false,
                     resendDrafts: false,
@@ -422,8 +320,8 @@ export const GET: APIRoute = async ({ request }) => {
                 Stops: ${typeof flight.stops === 'number' ? flight.stops : 'Unknown'}
                 Flight Duration: ${typeof flight.durationMinutes === 'number' ? `${flight.durationMinutes} minutes` : 'Unknown'}
                 
-                Typical: $${flight.benchmarkLow} - $${flight.benchmarkHigh}
-                Cheaper: $${Math.max(0, flight.benchmarkLow - flight.price)}
+                Google Flights Deals average: $${flight.average}
+                Cheaper: $${Math.max(0, flight.average - flight.price)}
                 Estimated Discount: ${flight.estimatedDiscountPct}%
                 Benchmark Source: ${flight.benchmarkSource}
                 Scout Lane: ${flight.lane}
@@ -443,8 +341,8 @@ export const GET: APIRoute = async ({ request }) => {
             dealsProcessedByEngine: processedCount
         }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
-    } catch (error: any) {
-        console.error("   ❌ Scout Error:", error);
-        return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    } catch {
+        console.error("Scout request failed");
+        return new Response(JSON.stringify({ error: 'Scout request failed' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
     }
 }
