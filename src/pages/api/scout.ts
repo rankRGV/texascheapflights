@@ -1,3 +1,4 @@
+import {searchWindow, tripPriority} from '../../lib/trip-length';
 import { supabase } from '../../lib/supabase';
 import { allowance, belowAverage, claimSearches } from '../../lib/scout-budget';
 import type { APIRoute } from 'astro';
@@ -130,7 +131,7 @@ function buildCandidates(origin: string, originGroup: OriginGroup, destinations:
 }
 
 function selectTopDeals(candidates: ScoutCandidate[]): ScoutCandidate[] {
-    const sorted = [...candidates].sort((a, b) => a.price / a.average - b.price / b.average || a.price - b.price);
+    const sorted = [...candidates].sort((a, b) => a.price / a.average - b.price / b.average || tripPriority(b.destinationCode,b.start_date,b.end_date) - tripPriority(a.destinationCode,a.start_date,a.end_date) || a.price - b.price);
     return selectDiverseCandidates(sorted, 5);
 }
 
@@ -200,7 +201,8 @@ export const GET: APIRoute = async ({ request }) => {
         if (!slots) return Response.json({skipped: true, reason: 'Scout free-plan budget or daily limit'});
         if (slots < scoutList.length && scanSlot % 2) scoutList.reverse();
         scoutList.length = slots;
-        const tripLength = isShadow ? shadowTripLength : '5,9';
+        const tripLength = isShadow ? shadowTripLength : 'rotating';
+        const windows: Record<string,string> = {};
         let allDealsFound: ScoutCandidate[] = [];
 
         console.log(`   📍 Selected batch for this sweep: ${scoutList.join(', ')}`);
@@ -213,7 +215,9 @@ export const GET: APIRoute = async ({ request }) => {
                 hl: 'en',
                 api_key: serpApiKey
             });
-            params.set('trip_length', tripLength);
+            const pool = originPools.major.includes(origin) ? originPools.major : originPools.regional;
+            windows[origin] = isShadow ? shadowTripLength : searchWindow(scanSlot,pool.length,pool.indexOf(origin));
+            params.set('trip_length', windows[origin]);
 
             const url = `https://serpapi.com/search.json?${params.toString()}`;
 
@@ -224,7 +228,9 @@ export const GET: APIRoute = async ({ request }) => {
             const destinations = extractDestinations(data);
             if (destinations.length > 0) {
                 const originGroup: OriginGroup = originPools.major.includes(origin) ? 'major' : 'regional';
-                allDealsFound.push(...buildCandidates(origin, originGroup, destinations));
+                const found = buildCandidates(origin, originGroup, destinations);
+                allDealsFound.push(...(isShadow ? found : found.filter(d =>
+                    tripPriority(d.destinationCode,d.start_date,d.end_date) >= 0)));
             }
         }
 
@@ -236,7 +242,7 @@ export const GET: APIRoute = async ({ request }) => {
                     dryRun: isDryRun,
                     shadow: isShadow,
                     sourceEngine,
-                    tripLength,
+                    tripLength, windows,
                     selectedOrigins: scoutList,
                     dealsFound: 0,
                     topDeals: [],
@@ -296,7 +302,7 @@ export const GET: APIRoute = async ({ request }) => {
                 dryRun: isDryRun,
                 shadow: isShadow,
                 sourceEngine,
-                tripLength,
+                tripLength, windows,
                 validation: shouldValidateWithFli ? 'fli' : 'none',
                 selectedOrigins: scoutList,
                 dealsFound: allDealsFound.length,

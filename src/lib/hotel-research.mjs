@@ -27,9 +27,15 @@ function options(data, from, to, date) {
         local(x.flights.at(-1).arrival_airport.time) &&
         x.flights.length === 1).sort((a,b) => a.price-b.price);
 }
-export async function research(seed, search, now = new Date()) {
+export async function research(seed,search,now=new Date()) {
+    if (!belowAverage(seed.price,seed.average)) throw Error('Invalid fare');
+    return quoteDates(seed,search,now);
+}
+
+// Manual date comparisons have no discovery benchmark for the new dates.
+export async function quoteDates(seed, search, now = new Date()) {
     const {origin,airport,destination,startDate,endDate,price,average} = seed;
-    if (!belowAverage(price, average) || !valid(startDate) || !valid(endDate) ||
+    if (!valid(startDate) || !valid(endDate) ||
         startDate >= endDate || startDate <= now.toISOString().slice(0,10) ||
         !destination || ![origin,airport].every(s=>/^[A-Z]{3}$/.test(s))) throw Error('Invalid fare');
     const flags = [];
@@ -57,7 +63,7 @@ export async function research(seed, search, now = new Date()) {
     const checkOut = local(last.flights[0].departure_airport.time);
     draft.flight = {source:'Google Flights via SerpApi',roundTripUSD:last.price,overnightStops:0,
         legs:[first,last].map(x=>{const f=x.flights[0];return [f.flight_number,f.departure_airport.time,f.arrival_airport.time]})};
-    if (last.price >= average*2) flags.push('Rechecked fare no longer below twice the single traveler average');
+    if (money(average) && last.price >= average*2) flags.push('Rechecked fare no longer below twice the single traveler average');
     draft.stay = {checkIn,checkOut,nights:(Date.parse(checkOut)-Date.parse(checkIn))/day};
     if (flags.length) return draft;
     const data = await search({...params,engine:'google_hotels',q:'Hotels in '+destination,

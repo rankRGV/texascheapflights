@@ -39,37 +39,37 @@ logo=Image.open('public/logo.png').convert('RGBA')
 logo=logo.crop(logo.getbbox())
 logo.thumbnail((460,144),Image.Resampling.LANCZOS)
 shots=json.loads(library.read_text(encoding='utf8'))
-if shots['airport']!=s['airport'] or len(shots['clips'])!=5:
- raise ValueError('Expected five clips for this airport')
+if shots['airport']!=s['airport'] or len(shots['clips']) not in (1,5):
+ raise ValueError('Expected one continuous shot or five clips for this airport')
 shade=Image.new('RGB',(1080,1920),navy)
 mask=Image.new('L',(1,1920))
 mask.putdata(np.interp(np.arange(1920),[0,330,525,735,1000,1210,1540,1920],[221,194,190,0,0,100,231,255]).astype(int).tolist())
 mask=mask.resize(shade.size)
 def frames():
+ count=600//len(shots['clips'])
  for item in shots['clips']:
   clip=(library.parent/item['file']).resolve(strict=True)
   center=float(item.get('center',0.5))
   if not 0<=center<=1:raise ValueError('Invalid crop')
-  cmd=[os.environ['FFMPEG'],'-loglevel','error','-ss',str(item.get('start',1)),'-i',str(clip),'-vf',f'setpts=(PTS-STARTPTS)/{float(item.get("speed",1))},fps=30,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:iw*{center}-540:(ih-1920)/2,eq=saturation=1.18','-frames:v','120','-pix_fmt','rgb24','-f','rawvideo','-']
+  cmd=[os.environ['FFMPEG'],'-loglevel','error','-ss',str(item.get('start',1)),'-i',str(clip),'-vf',f'setpts=(PTS-STARTPTS)/{float(item.get("speed",1))},fps=30,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:iw*{center}-540:(ih-1920)/2,eq=saturation=1.18','-frames:v',str(count),'-pix_fmt','rgb24','-f','rawvideo','-']
   with subprocess.Popen(cmd,stdout=subprocess.PIPE) as p:
-   for n in range(120):
+   for n in range(count):
     yield Image.frombytes('RGB',shade.size,p.stdout.read(1080*1920*3))
 footage=frames()
 city=s['destination'].split(',')[0]
 nights=data['stay']['nights']
 def usd(n):return f'${n:,.2f}'.removesuffix('.00')
 slides=[
- (city.upper(),usd(total),f'{nights} nights for two','Round-trip flights + one room'),
+ (city.upper(),usd(total),'Long weekend for two' if nights==3 and datetime.date.fromisoformat(s['startDate']).weekday()==4 else f'{nights} nights for two','Round-trip flights + one room'),
  ('NONSTOP',usd(data['flight']['roundTripUSD']),'Two round-trip tickets',('Dallas Love Field' if s['origin']=='DAL' else s['origin'])+' to '+city),
  (str(nights)+(' NIGHT' if nights==1 else ' NIGHTS'),usd(h['afterTaxUSD']),h['name'],'One room • taxes and fees included'),
  ('SPLIT IT',f'${total/2:,.2f}','Per person','Two adults sharing one room'),
  (s['origin']+'   →   '+s['airport'],usd(total),'Save these dates','Flights + hotel for two')]
-def frame(i):
- j=i//120;t=i%120/120
- im=Image.composite(shade,next(footage),mask);d=ImageDraw.Draw(im)
+def overlay(im,j):
+ d=ImageDraw.Draw(im)
  im.paste(logo,((1046-logo.width)//2,142),logo)
  tag,price,label,line=slides[j]
- off=int(105*max(0,1-t*6)**3-140*max(0,(t-.9)*10)**3)
+ off=0
  txt(d,525,395+off,tag,137,white,875)
  txt(d,525,534+off,dates,49,gold)
  if shots.get('caption'):
@@ -79,11 +79,20 @@ def frame(i):
  d.rounded_rectangle((76,y,970,y+446),36,white)
  for x in [76,970]:d.ellipse((x-24,y+240,x+24,y+288),navy)
  for x in range(120,930,27):d.line((x,y+264,x+13,y+264),'#bdb7ac',3)
- txt(d,523,y+121,price,int(180-32*max(0,1-t*5)**3),navy,805)
+ txt(d,523,y+121,price,180,navy,805)
  txt(d,523,y+322,label,54,navy,806)
  txt(d,523,y+392,line,40,navy,804,False)
  txt(d,524,1530,'Checked '+date(data['hotelObserved'])+' UTC  •  Prices may change',33,white)
  txt(d,524,1581,'Bags, meals and local rides extra',33,white,850,False)
+ return im
+def frame(i):
+ j=i//120;t=i%120/120
+ bg=Image.composite(shade,next(footage),mask)
+ im=overlay(bg.copy(),j)
+ if j and i%120<12:
+  f=i%120/12
+  im=Image.blend(overlay(bg,j-1),im,f*f*(3-2*f))
+ d=ImageDraw.Draw(im)
  for k in range(5):
   x=100+172*k;d.rounded_rectangle((x,1650,x+151,1657),3,'#394761')
   if k<=j:d.rectangle((x,1650,x+int(151*(1 if k<j else t)),1657),gold)

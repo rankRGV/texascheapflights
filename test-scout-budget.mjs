@@ -30,8 +30,8 @@ let calls=0;
 globalThis.fetch=async url=>{
  if(url.includes('account.json'))return Response.json({...account,plan_renewal_date:new Date(Date.now()+10*86400000).toISOString().slice(0,10)});
  const q=new URL(url).searchParams;
- assert.equal(q.get('engine'),'google_flights_deals');assert.equal(q.get('trip_length'),'5,9');calls++;
- return Response.json({deals:[223,68,30,null].map(average_price=>({name:'Nashville',airline:'Southwest',price:68,average_price,outbound_date:'2027-03-07',return_date:'2027-03-13'}))});
+ assert.equal(q.get('engine'),'google_flights_deals');assert.ok(['2,4','3,4','4,5','3,5','6,10','9,14'].includes(q.get('trip_length')));calls++;
+ return Response.json({deals:[223,68,30,null].map(average_price=>({name:'Nashville',arrival_airport_code:'BNA',airline:'Southwest',price:68,average_price,outbound_date:'2027-03-07',return_date:'2027-03-10'}))});
 };
 const run=token=>GET({request:new Request('https://localhost/api/scout?dryRun=true',{headers:{Authorization:'Bearer '+token}})});
 assert.equal((await run('invalid')).status,401);
