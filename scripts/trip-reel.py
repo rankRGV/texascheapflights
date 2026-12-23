@@ -9,7 +9,7 @@ if data['flags'] or data['adults']!=2 or data['currency']!='USD' or not data['dr
 s=data['seed'];h=next(h for h in data['hotels'] if h.get('combinedUSD'));total=h['combinedUSD']
 def date(x):return datetime.date.fromisoformat(x[:10]).strftime('%m/%d/%y')
 dates=date(s['startDate'])+'   —   '+date(s['endDate'])
-navy='#0d182c';gold='#ffcb56';white='#fff7e5'
+navy='#0d182c';gold='#d4a843';white='#fff7e5'
 @lru_cache(None)
 def font(size,bold=True):return ImageFont.truetype('C:/Windows/Fonts/'+('segoeuib' if bold else 'segoeui')+'.ttf',size)
 def txt(d,x,y,t,size,color=white,width=890,bold=True):
@@ -43,14 +43,14 @@ if shots['airport']!=s['airport'] or len(shots['clips'])!=5:
  raise ValueError('Expected five clips for this airport')
 shade=Image.new('RGB',(1080,1920),navy)
 mask=Image.new('L',(1,1920))
-mask.putdata(np.interp(np.arange(1920),[0,330,525,735,1000,1210,1540,1920],[195,163,125,0,0,100,231,255]).astype(int).tolist())
+mask.putdata(np.interp(np.arange(1920),[0,330,525,735,1000,1210,1540,1920],[221,194,190,0,0,100,231,255]).astype(int).tolist())
 mask=mask.resize(shade.size)
 def frames():
  for item in shots['clips']:
   clip=(library.parent/item['file']).resolve(strict=True)
   center=float(item.get('center',0.5))
   if not 0<=center<=1:raise ValueError('Invalid crop')
-  cmd=[os.environ['FFMPEG'],'-loglevel','error','-ss','1','-i',str(clip),'-vf',f'fps=30,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:iw*{center}-540:(ih-1920)/2,eq=saturation=1.18','-frames:v','120','-pix_fmt','rgb24','-f','rawvideo','-']
+  cmd=[os.environ['FFMPEG'],'-loglevel','error','-ss',str(item.get('start',1)),'-i',str(clip),'-vf',f'setpts=(PTS-STARTPTS)/{float(item.get("speed",1))},fps=30,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:iw*{center}-540:(ih-1920)/2,eq=saturation=1.18','-frames:v','120','-pix_fmt','rgb24','-f','rawvideo','-']
   with subprocess.Popen(cmd,stdout=subprocess.PIPE) as p:
    for n in range(120):
     yield Image.frombytes('RGB',shade.size,p.stdout.read(1080*1920*3))
@@ -59,22 +59,11 @@ city=s['destination'].split(',')[0]
 nights=data['stay']['nights']
 def usd(n):return f'${n:,.2f}'.removesuffix('.00')
 slides=[
- (city.upper(),usd(total),'For two people','Round-trip flights + one room'),
- ('NONSTOP',usd(data['flight']['roundTripUSD']),'Two round-trip tickets',s['origin']+' to '+city),
+ (city.upper(),usd(total),f'{nights} nights for two','Round-trip flights + one room'),
+ ('NONSTOP',usd(data['flight']['roundTripUSD']),'Two round-trip tickets',('Dallas Love Field' if s['origin']=='DAL' else s['origin'])+' to '+city),
  (str(nights)+(' NIGHT' if nights==1 else ' NIGHTS'),usd(h['afterTaxUSD']),h['name'],'One room • taxes and fees included'),
  ('SPLIT IT',f'${total/2:,.2f}','Per person','Two adults sharing one room'),
  (s['origin']+'   →   '+s['airport'],usd(total),'Save these dates','Flights + hotel for two')]
-def frames():
- for item in shots['clips']:
-  clip=(library.parent/item['file']).resolve(strict=True)
-  center=float(item.get('center',0.5))
-  if not 0<=center<=1:raise ValueError('Invalid crop')
-  cmd=[os.environ['FFMPEG'],'-loglevel','error','-ss','1','-i',str(clip),'-vf',f'fps=30,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:iw*{center}-540:(ih-1920)/2,eq=saturation=1.18','-frames:v','120','-pix_fmt','rgb24','-f','rawvideo','-']
-  with subprocess.Popen(cmd,stdout=subprocess.PIPE) as p:
-   for n in range(120):
-    yield Image.frombytes('RGB',shade.size,p.stdout.read(1080*1920*3))
-footage=frames()
-slides=[('NASHVILLE','$'+str(total),'For two people','Round-trip flights + one room'),('NONSTOP','$'+str(data['flight']['roundTripUSD']),'Two round-trip tickets','Dallas–Fort Worth to Nashville'),('7 NIGHTS','$'+str(h['afterTaxUSD']),'Red Roof Inn Nashville – Music City','One room • taxes and fees included'),('SPLIT IT',f'${total/2:.2f}','Per person','Two adults sharing one room'),('DFW   →   BNA','$'+str(total),'Save these dates','Flights + hotel for two')]
 def frame(i):
  j=i//120;t=i%120/120
  im=Image.composite(shade,next(footage),mask);d=ImageDraw.Draw(im)
@@ -83,6 +72,9 @@ def frame(i):
  off=int(105*max(0,1-t*6)**3-140*max(0,(t-.9)*10)**3)
  txt(d,525,395+off,tag,137,white,875)
  txt(d,525,534+off,dates,49,gold)
+ if shots.get('caption'):
+  d.rounded_rectangle((82,962,451,1016),14,navy)
+  txt(d,266,986,shots['caption'],29,white,345)
  y=1060+off
  d.rounded_rectangle((76,y,970,y+446),36,white)
  for x in [76,970]:d.ellipse((x-24,y+240,x+24,y+288),navy)
