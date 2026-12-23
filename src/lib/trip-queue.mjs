@@ -41,6 +41,9 @@ export async function enqueue(storage,deals,now) {
 export async function work(storage,search,now=new Date()) {
     const store=await privateStore(storage);
     const today=date(now);
+    const listing=await store.list('queue',{search:today+'.json'});
+    if (listing.error || !listing.data) throw Error('Queue unavailable');
+    if (!listing.data.some(file=>file.name===today+'.json')) return 'no batch';
     const {data,error}=await store.download('queue/'+today+'.json');
     if(error || !data) throw Error('No batch available');
     const batch=JSON.parse(await data.text());
@@ -64,4 +67,5 @@ export async function work(storage,search,now=new Date()) {
     }
     return 'duplicates';
 }
+
 

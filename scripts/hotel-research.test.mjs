@@ -52,6 +52,7 @@ function memory(){
     const files=new Map();
     return {files,getBucket:async()=>({data:{public:false}}),from:()=>({
         upload:async(k,v)=>{if(files.has(k))return {error:{statusCode:409}};files.set(k,v);return {}},
+        list:async folder=>({data:[...files.keys()].filter(k=>k.startsWith(folder+'/')).map(k=>({name:k.split('/')[1]}))}),
         download:async k=>({data:new Blob([files.get(k)])})
     })};
 }
@@ -93,3 +94,5 @@ test('stale flights stop before hotels and public storage fails closed',async()=
 });
 
 
+
+test('idle without a Scout batch',async()=>assert.equal(await work(memory(),assert.fail,now),'no batch'));
