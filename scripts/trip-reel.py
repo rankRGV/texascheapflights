@@ -37,7 +37,7 @@ def music(file):
  with wave.open(file,'wb') as w:w.setparams((1,2,sr,0,'NONE',''));w.writeframes((out*30000).clip(-32767,32767).astype('<i2').tobytes())
 logo=Image.open('public/logo.png').convert('RGBA')
 logo=logo.crop(logo.getbbox())
-logo.thumbnail((455,118),Image.Resampling.LANCZOS)
+logo.thumbnail((460,144),Image.Resampling.LANCZOS)
 shots=json.loads(library.read_text(encoding='utf8'))
 if shots['airport']!=s['airport'] or len(shots['clips'])!=5:
  raise ValueError('Expected five clips for this airport')
@@ -78,7 +78,7 @@ slides=[('NASHVILLE','$'+str(total),'For two people','Round-trip flights + one r
 def frame(i):
  j=i//120;t=i%120/120
  im=Image.composite(shade,next(footage),mask);d=ImageDraw.Draw(im)
- im.paste(logo,((1046-logo.width)//2,160),logo)
+ im.paste(logo,((1046-logo.width)//2,142),logo)
  tag,price,label,line=slides[j]
  off=int(105*max(0,1-t*6)**3-140*max(0,(t-.9)*10)**3)
  txt(d,525,395+off,tag,137,white,875)

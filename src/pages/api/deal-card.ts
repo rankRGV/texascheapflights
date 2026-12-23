@@ -1,3 +1,4 @@
+import { tripLogo, lightLogo } from '../../lib/trip-logo.mjs';
 import type { APIRoute } from 'astro';
 import { ImageResponse } from '@vercel/og';
 import fs from 'node:fs';
@@ -32,15 +33,7 @@ export const GET: APIRoute = async ({ url }) => {
             : variant === 'last-call' ? '#fb7185'
                 : '#d4a843';
 
-    // Load logo as base64 for reliable rendering in Vercel OG
-    let logoData = '';
-    try {
-        const logoPath = path.resolve('./public/logo.png');
-        const logoBuffer = fs.readFileSync(logoPath);
-        logoData = `data:image/png;base64,${logoBuffer.toString('base64')}`;
-    } catch (e) {
-        console.error('Failed to load logo for deal card:', e);
-    }
+    const logoData = theme === 'light' ? lightLogo : tripLogo;
 
     // Load Satoshi font if available — drop Satoshi-Black.ttf into /public/fonts/ to activate
     let satoshiFontData: ArrayBuffer | null = null;
@@ -168,26 +161,13 @@ export const GET: APIRoute = async ({ url }) => {
                     },
 
                     // 2. Top Right Logo — top: 60px aligns with badge
-                    // Light theme: text wordmark (the raster logo is baked for the dark theme
-                    // and doesn't recolor cleanly via filter). Dark theme: original logo image.
-                    theme === 'light'
-                        ? {
-                            type: 'div',
-                            props: {
-                                style: { position: 'absolute', top: '60px', right: '60px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', lineHeight: 1 },
-                                children: [
-                                    { type: 'div', props: { style: { fontSize: '30px', fontWeight: 900, color: '#1b2a3d' }, children: 'TEXAS' } },
-                                    { type: 'div', props: { style: { fontSize: '13px', fontWeight: 800, color: '#92400e', letterSpacing: '0.15em', marginTop: '2px' }, children: 'CHEAP FLIGHTS' } },
-                                ],
-                            },
-                        }
-                        : logoData ? {
+                    logoData ? {
                             type: 'img',
                             props: {
                                 src: logoData,
                                 style: {
                                     position: 'absolute', top: '60px', right: '60px',
-                                    height: '70px',
+                                    width: '224px', height: '70px',
                                     objectFit: 'contain',
                                 },
                             },

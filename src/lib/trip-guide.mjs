@@ -1,3 +1,4 @@
+import {tripLogo} from './trip-logo.mjs';
 const nashville=[
 ['Sun 7','Broadway after dark','Drop your bags, grab dinner and walk Lower Broadway. Pick a band by listening from the sidewalk.','Lower Broadway'],
 ['Mon 8','The stories behind the songs','Start at the Country Music Hall of Fame. After lunch, head to the Ryman and look for a tour before the evening shows.','Country Music Hall of Fame and Museum','Ryman Auditorium'],
@@ -45,7 +46,7 @@ export function guide(draft) {
     });
     return `<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>${city} for two</title><style>${css}</style>
-<header><small>TEXAS CHEAP FLIGHTS / PRIVATE DRAFT · REVIEW REQUIRED</small>
+<header><img src="${tripLogo}" alt="Texas Cheap Flights" width="192" height="60" style="display:block;margin-bottom:16px"><small>PRIVATE DRAFT · REVIEW REQUIRED</small>
 <h1>${stay.nights} nights in ${city}</h1>
 <p>${seed.origin} → ${seed.airport} · ${stay.checkIn} to ${stay.checkOut} · Two adults</p>
 <strong id=base></strong> flights + one room

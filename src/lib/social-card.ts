@@ -1,5 +1,5 @@
 import { ImageResponse } from '@vercel/og';
-import logo from '../../public/logo.png?inline';
+import { tripLogo as logo } from './trip-logo.mjs';
 import { formatSocialTravelDates } from './social-travel-dates';
 
 type Layout = 'feed' | 'story';
@@ -52,7 +52,7 @@ export function renderSocialCard(url: URL, layout: Layout): Response {
     background: navy, borderBottom: `5px solid ${gold}`, width: '100%', height: 130,
     padding: '0 56px', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0,
   }, [
-    { type: 'img', props: { src: logo, width: 320, height: 72, alt: 'Texas Cheap Flights' } },
+    { type: 'img', props: { src: logo, width: 288, height: 90, alt: 'Texas Cheap Flights' } },
     block({ fontSize: 22, fontWeight: 700, letterSpacing: 2, color: '#d9ecff' }, label),
   ]);
 

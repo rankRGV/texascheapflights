@@ -1,7 +1,6 @@
 import type { APIRoute } from 'astro';
 import { ImageResponse } from '@vercel/og';
-import fs from 'node:fs';
-import path from 'node:path';
+import { tripLogo as logoData } from '../../lib/trip-logo.mjs';
 
 function money(value: string | null) {
   const number = Number(value);
@@ -19,13 +18,6 @@ export const GET: APIRoute = async ({ url }) => {
   const percent = p.get('percent') ? `${p.get('percent')}%` : '--%';
   const airline = p.get('airline') || 'Multiple airlines';
   const dates = p.get('dates') || 'Flexible dates';
-
-  let logoData = '';
-  try {
-    const logoPath = path.resolve('./public/logo.png');
-    const logoBuffer = fs.readFileSync(logoPath);
-    logoData = `data:image/png;base64,${logoBuffer.toString('base64')}`;
-  } catch {}
 
   const gold = '#d4a843';
   const navy = '#050a14';
