@@ -1,3 +1,4 @@
+import {carousel} from './trip-carousel.mjs';
 import {belowAverage,claimSearches} from './scout-budget.ts';
 import {research} from './hotel-research.mjs';
 import {guide} from './trip-guide.mjs';
@@ -54,6 +55,7 @@ export async function work(storage,search,now=new Date()) {
             await save(store,path+'.json',JSON.stringify(draft));
             if (!draft.hotels.some(h=>h.combinedUSD) || draft.flags.length) return 'incomplete';
             await save(store,path+'.html',guide(draft));
+            await save(store,path+'.carousel.html',carousel(draft));
             return 'private draft';
         } catch {
             await save(store,path+'.failed','Check credit caps, provider and storage before retrying.');
@@ -62,3 +64,4 @@ export async function work(storage,search,now=new Date()) {
     }
     return 'duplicates';
 }
+

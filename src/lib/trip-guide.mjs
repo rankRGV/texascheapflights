@@ -24,7 +24,7 @@ const stops={
     CMH:['German Village','North Market Downtown','Franklin Park Conservatory','Scioto Mile','Columbus Museum of Art','Short North'],
     CDG:['Rue Mouffetard','Sacré-Cœur','Musée du Louvre','Palace of Versailles','Eiffel Tower','Musée d’Orsay']
 };
-const escape = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+export const escape = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const map = name => '<a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(name)+'">'+escape(name)+' ↗</a>';
 export function guide(draft) {
     const {flight,seed,stay}=draft;
@@ -75,3 +75,4 @@ function update(){
 document.oninput=update;update();
 </script></html>`;
 }
+

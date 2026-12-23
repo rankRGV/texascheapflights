@@ -74,6 +74,9 @@ test('one private guide across parallel triggers and repeat routes',async()=>{
     assert.deepEqual((await Promise.all([run(),run()])).sort(),['already run','private draft']);
     assert.equal(calls.length,3);
     const html=[...storage.files.entries()].find(([k])=>k.endsWith('.html'))[1];
+    const motion=[...storage.files.entries()].find(([k])=>k.endsWith('.carousel.html'))[1];
+    assert.equal(motion.match(/<section /g).length,5);
+    assert.doesNotMatch(motion,/private-token|<script>bad|fetch\(/);
     assert.match(html,/489/);
     assert.doesNotMatch(html,/private-token|<script>bad/);
     const later=new Date(+now+86400000);
@@ -88,4 +91,5 @@ test('stale flights stop before hotels and public storage fails closed',async()=
     storage.getBucket=async()=>({data:{public:true}});
     await assert.rejects(work(storage,assert.fail,now),/Private storage/);
 });
+
 
