@@ -37,3 +37,5 @@ test-trigger-email.js
 
 # Local n8n workflow backups can contain live API tokens
 n8n-tcf-social-*.json
+
+/private-reels/
