@@ -253,6 +253,14 @@ export const GET: APIRoute = async ({ request }) => {
         }
 
         const topDeals = selectTopDeals(allDealsFound);
+        if (!readOnly && !isTest && !originOverride && process.env.TRIP_RESEARCH_ENABLED === 'true') {
+            try {
+                const { enqueue } = await import('../../lib/trip-queue.mjs');
+                await enqueue(supabase.storage, allDealsFound, now);
+            } catch {
+                console.warn('Private trip queue unavailable');
+            }
+        }
 
         if (readOnly) {
             const validatedDeals = shouldValidateWithFli

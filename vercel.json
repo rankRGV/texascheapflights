@@ -41,6 +41,7 @@
     ],
     "crons": [
         { "path": "/api/poll-rss", "schedule": "0 12 * * *" },
-        { "path": "/api/scout", "schedule": "0 14 * * *" }
+        { "path": "/api/scout", "schedule": "0 14 * * *" },
+        { "path": "/api/trip-research", "schedule": "0 15 * * *" }
     ]
 }

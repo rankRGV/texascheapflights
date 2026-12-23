@@ -1,0 +1,74 @@
+{
+  "draftOnly": true,
+  "seed": {
+    "origin": "DFW",
+    "airport": "BNA",
+    "destination": "Nashville, Tennessee",
+    "startDate": "2027-03-07",
+    "endDate": "2027-03-14",
+    "price": 68,
+    "average": 223,
+    "source": "Google Flights Deals CSV 2026-12-22 row 1"
+  },
+  "adults": 2,
+  "currency": "USD",
+  "flags": [],
+  "hotels": [
+    {
+      "name": "Red Roof Inn Nashville - Music City",
+      "neighborhood": null,
+      "source": "https://www.redroof.com/property/tn/nashville/RRI777?utm_source=GMB&utm_medium=Google&utm_campaign=GMB_Performance_RRI777",
+      "afterTaxUSD": 379,
+      "combinedUSD": 589,
+      "missing": [
+        "neighborhood"
+      ]
+    },
+    {
+      "name": "WoodSpring Suites Nashville Airport",
+      "neighborhood": null,
+      "source": "https://www.woodspring.com/extended-stay-hotels/locations/tennessee/nashville/woodspring-suites-nashville-airport?mc=llgoxxpx",
+      "afterTaxUSD": 453,
+      "combinedUSD": 663,
+      "missing": [
+        "neighborhood"
+      ]
+    },
+    {
+      "name": "Days Inn by Wyndham Nashville Saint Thomas West Hospital",
+      "neighborhood": null,
+      "source": "https://www.wyndhamhotels.com/days-inn/nashville-tennessee/days-inn-nashville-saint-thomas-west-hospital?CID=LC:iqv0j1dklijly45:4011&iata=00093796",
+      "afterTaxUSD": 458,
+      "combinedUSD": 668,
+      "missing": [
+        "neighborhood"
+      ]
+    }
+  ],
+  "outboundObserved": "2026-12-23 03:21:27 UTC",
+  "returnObserved": "2026-12-23 03:21:31 UTC",
+  "flight": {
+    "source": "Google Flights via SerpApi",
+    "roundTripUSD": 210,
+    "overnightStops": 0,
+    "legs": [
+      [
+        "F9 3052",
+        "2027-03-07 12:00",
+        "2027-03-07 13:56"
+      ],
+      [
+        "F9 3051",
+        "2027-03-14 14:51",
+        "2027-03-14 17:10"
+      ]
+    ]
+  },
+  "stay": {
+    "checkIn": "2027-03-07",
+    "checkOut": "2027-03-14",
+    "nights": 7
+  },
+  "hotelObserved": "2026-12-23T03:21:37.427Z",
+  "hotelSource": "Google Hotels via SerpApi"
+}
