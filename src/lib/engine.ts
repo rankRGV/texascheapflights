@@ -1,3 +1,4 @@
+import { approvalLink } from './email-approval';
 import { Resend } from 'resend';
 import { parseEmailToDeal, type ParsedDeal } from './gemini';
 import { supabase } from './supabase';
@@ -282,10 +283,10 @@ async function logDealToDb(deal: ParsedDeal, title: string, content: string, sou
 
 async function triggerAlerts(dealData: ParsedDeal, rawContent?: string, dealId?: string, autoPost: boolean = false): Promise<boolean> {
   try {
-    const resendApiKey = import.meta.env.RESEND_API_KEY || process.env.RESEND_API_KEY;
+
     const discordWebhookUrl = import.meta.env.DISCORD_WEBHOOK_URL || process.env.DISCORD_WEBHOOK_URL;
 
-    let draftLink = "https://resend.com/broadcasts";
+
 
     let bookLink = `https://www.google.com/travel/flights?q=Flights+to+${encodeURIComponent(dealData.destination)}+from+${encodeURIComponent(dealData.originAirport)}`;
     let datesText = "";
@@ -332,15 +333,63 @@ async function triggerAlerts(dealData: ParsedDeal, rawContent?: string, dealId?:
       }
     }
 
-    // 2. Email Draft (Resend) - ALWAYS creates a draft now, no auto-send.
-    if (resendApiKey && dealData.originAirport !== "SYSTEM" && dealData.originAirport !== "SUPPORT") {
-      const resend = new Resend(resendApiKey);
-      const audiences = await resend.audiences.list();
-      const audienceId = audiences.data?.data?.[0]?.id;
+    // 3. Discord Sync
+    if (discordWebhookUrl) {
+      let message = "";
+      let clusterCountInfo = "";
 
-      const manageLink = `https://texascheapflights.com/manage-subscription?token={{contact.magical_token}}`;
+      if (dealData.originAirport !== "SYSTEM" && dealData.originAirport !== "SUPPORT") {
+        const cluster = getClusterAirports(dealData.originAirport);
+        const { count } = await supabase
+          .from('subscribers')
+          .select('*', { count: 'exact', head: true })
+          .eq('active', true)
+          .or(`alert_scope.eq.statewide,and(alert_scope.eq.regional,home_airport.in.(${cluster.join(',')})),and(alert_scope.eq.local,home_airport.eq.${dealData.originAirport.toUpperCase()})`)
+          .lte('max_price', dealData.price || 9999);
 
-      if (audienceId) {
+        clusterCountInfo = `\n👥 **Targeting:** ${count ?? 0} eligible subscribers in the ${dealData.originAirport} region.`;
+      }
+
+      if (dealData.originAirport === "SYSTEM") {
+        message = `🛠️ **SYSTEM ALERT / ADMIN MESSAGE** 🛠️\n\n**Subject:** ${dealData.explanation}\n\n**Content Snippet:**\n\`\`\`${rawContent?.substring(0, 1500)}\`\`\``;
+      } else if (dealData.originAirport === "SUPPORT") {
+        message = `👤 **CUSTOMER SUPPORT INQUIRY** 👤\n\n**From:** (Check Resend/Email)\n**Subject:** ${dealData.explanation}\n\n**Message:**\n\`\`\`${rawContent?.substring(0, 1500)}\`\`\``;
+      } else {
+        const internalLink = dealId ? `\n🔗 **Site Details:** https://texascheapflights.com/deal/${dealId}` : "";
+        const socialLink = dealId ? `\n📲 **Socials:** [Post to Socials](https://texascheapflights.com/api/admin/discord-social?dealId=${dealId}&token=${import.meta.env.ADMIN_PASSWORD ?? 'tcf-admin-2026'})` : "";
+
+        const alertStatus = autoPost
+          ? "🚀 **AUTO-POSTED TO SOCIALS**"
+          : isRateLimited
+            ? "⏳ **RATE LIMITED — Post manually in ~30 min** (another 9/10 was just auto-posted)"
+            : "📝 **DRAFT CREATED (Review Required)**";
+
+        message = `🚨 **NEW DEAL FOUND (Score: ${dealData.totalScore}/10)** 🚨\n\n**Status:** ${alertStatus}\n**Route:** ${dealData.originAirport} ➔ ${dealData.destination}\n**Price:** $${dealData.price} on ${dealData.airline}\n${datesText ? `**Dates:** ${datesText}\n` : ''}**Analysis:** ${dealData.explanation}${clusterCountInfo}\n\n🔗 **Verify:** [Check Google Flights](${bookLink})${internalLink}${approvalLink(dealId)}${socialLink}`;
+      }
+
+      await fetch(discordWebhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: message })
+      });
+      console.log("   ✅ Sent to Discord!");
+    }
+    return true;
+  } catch (err) {
+    console.error("   ❌ Failed to trigger alerts:", err);
+    return false;
+  }
+}
+
+
+export async function createApprovedDraft(dealData: {
+  originAirport: string; destination: string; price: number; airline: string; explanation: string;
+}, bookLink: string, datesText: string) {
+  const resend = new Resend(import.meta.env.RESEND_API_KEY || process.env.RESEND_API_KEY);
+  const audienceId = import.meta.env.RESEND_AUDIENCE_ID || process.env.RESEND_AUDIENCE_ID;
+  if (!audienceId) throw new Error('Missing Resend audience');
+  const manageLink = 'https://texascheapflights.com/manage-subscription?token={{contact.magical_token}}';
+
         const broadcastPayload = {
           audienceId,
           from: 'Texas Cheap Flights <waitlist@texascheapflights.com>',
@@ -370,36 +419,7 @@ async function triggerAlerts(dealData: ParsedDeal, rawContent?: string, dealId?:
                 <h2 style="margin: 0 0 6px 0; font-size: 38px; font-weight: 900; color: #0f172a; line-height: 1.05; letter-spacing: -0.5px;">${dealData.originAirport} → ${dealData.destination}</h2>
                 <p style="margin: 0 0 32px 0; font-size: 14px; color: #94a3b8; font-weight: 500; text-transform: uppercase; letter-spacing: 1px;">Departing from Texas ${datesText ? ` &nbsp;•&nbsp; <span style="color:#0ea5e9;">Travel Dates: ${datesText}</span>` : ''}</p>
 
-                ${(() => {
-              if (rawContent) {
-                const typicalMatch = rawContent.match(/Typical:\s*\$?(\d+)\s*[-to]+\s*\$?(\d+)/i);
-                const cheaperMatch = rawContent.match(/Cheaper:\s*\$?(\d+)/i);
-                const discountMatch = rawContent.match(/Estimated Discount:\s*(\d+)%/i);
 
-                if (typicalMatch) {
-                  const lowTyp = typicalMatch[1];
-                  const highTyp = typicalMatch[2];
-                  const cheaperText = discountMatch
-                    ? `about ${discountMatch[1]}% below our scout benchmark`
-                    : cheaperMatch
-                      ? `$${cheaperMatch[1]} below our scout benchmark`
-                      : `well below our scout benchmark`;
-
-                  return `
-                                <!-- Price Insight Widget -->
-                                <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #22c55e; border-radius: 6px; padding: 18px 24px; margin-bottom: 28px;">
-                                    <p style="margin: 0 0 6px 0; font-size: 16px; color: #166534; font-weight: 600;">
-                                        Prices are currently <span style="color: #15803d; font-weight: 800;">low</span> — ${cheaperText}
-                                    </p>
-                                    <p style="margin: 0; font-size: 13px; color: #166534; opacity: 0.9; line-height: 1.5;">
-                                        Our scout benchmark for comparable trips sits around <strong>$${lowTyp}–$${highTyp}</strong>.
-                                    </p>
-                                </div>
-                            `;
-                }
-              }
-              return '';
-            })()}
 
                 <!-- Deal Card -->
                 <div style="background-color: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; border-radius: 6px; padding: 24px; margin-bottom: 28px;">
@@ -450,57 +470,7 @@ async function triggerAlerts(dealData: ParsedDeal, rawContent?: string, dealId?:
         };
 
         const draft = await resend.broadcasts.create(broadcastPayload as any);
-        if (draft.data?.id) {
-          draftLink = `https://resend.com/broadcasts/${draft.data.id}`;
-        }
-        console.log(`   📝 Draft created in Resend`);
-      }
-    }
 
-    // 3. Discord Sync
-    if (discordWebhookUrl) {
-      let message = "";
-      let clusterCountInfo = "";
-
-      if (dealData.originAirport !== "SYSTEM" && dealData.originAirport !== "SUPPORT") {
-        const cluster = getClusterAirports(dealData.originAirport);
-        const { count } = await supabase
-          .from('subscribers')
-          .select('*', { count: 'exact', head: true })
-          .eq('active', true)
-          .or(`alert_scope.eq.statewide,and(alert_scope.eq.regional,home_airport.in.(${cluster.join(',')})),and(alert_scope.eq.local,home_airport.eq.${dealData.originAirport.toUpperCase()})`)
-          .lte('max_price', dealData.price || 9999);
-
-        clusterCountInfo = `\n👥 **Targeting:** ${count ?? 0} eligible subscribers in the ${dealData.originAirport} region.`;
-      }
-
-      if (dealData.originAirport === "SYSTEM") {
-        message = `🛠️ **SYSTEM ALERT / ADMIN MESSAGE** 🛠️\n\n**Subject:** ${dealData.explanation}\n\n**Content Snippet:**\n\`\`\`${rawContent?.substring(0, 1500)}\`\`\``;
-      } else if (dealData.originAirport === "SUPPORT") {
-        message = `👤 **CUSTOMER SUPPORT INQUIRY** 👤\n\n**From:** (Check Resend/Email)\n**Subject:** ${dealData.explanation}\n\n**Message:**\n\`\`\`${rawContent?.substring(0, 1500)}\`\`\``;
-      } else {
-        const internalLink = dealId ? `\n🔗 **Site Details:** https://texascheapflights.com/deal/${dealId}` : "";
-        const socialLink = dealId ? `\n📲 **Socials:** [Post to Socials](https://texascheapflights.com/api/admin/discord-social?dealId=${dealId}&token=${import.meta.env.ADMIN_PASSWORD ?? 'tcf-admin-2026'})` : "";
-        
-        const alertStatus = autoPost
-          ? "🚀 **AUTO-POSTED TO SOCIALS**"
-          : isRateLimited
-            ? "⏳ **RATE LIMITED — Post manually in ~30 min** (another 9/10 was just auto-posted)"
-            : "📝 **DRAFT CREATED (Review Required)**";
-            
-        message = `🚨 **NEW DEAL FOUND (Score: ${dealData.totalScore}/10)** 🚨\n\n**Status:** ${alertStatus}\n**Route:** ${dealData.originAirport} ➔ ${dealData.destination}\n**Price:** $${dealData.price} on ${dealData.airline}\n${datesText ? `**Dates:** ${datesText}\n` : ''}**Analysis:** ${dealData.explanation}${clusterCountInfo}\n\n🔗 **Verify:** [Check Google Flights](${bookLink})${internalLink}\n📝 **Review:** [Review in Resend](${draftLink})${socialLink}`;
-      }
-
-      await fetch(discordWebhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: message })
-      });
-      console.log("   ✅ Sent to Discord!");
-    }
-    return true;
-  } catch (err) {
-    console.error("   ❌ Failed to trigger alerts:", err);
-    return false;
-  }
+  if (!draft.data?.id) throw new Error('Resend draft creation failed');
+  return draft.data.id;
 }
