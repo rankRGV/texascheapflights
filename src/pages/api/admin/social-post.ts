@@ -1,16 +1,15 @@
 import type { APIRoute } from 'astro';
 import { supabase } from '../../../lib/supabase';
+import { isAdminPassword } from '../../../lib/admin-auth';
 import { publishDealToSocial } from '../../../lib/social-publisher';
 
 export const POST: APIRoute = async ({ request, cookies }) => {
     // 1. Verify Authentication
-    const ADMIN_PASSWORD = import.meta.env.ADMIN_PASSWORD ?? 'tcf-admin-2026';
-
     // Verify via cookie (for dashboard clicks) or auth header (for API testing)
     const cookiePw = cookies.get('tcf_admin')?.value;
     const authHeader = request.headers.get('Authorization')?.replace('Bearer ', '');
 
-    if (cookiePw !== ADMIN_PASSWORD && authHeader !== ADMIN_PASSWORD) {
+    if (!isAdminPassword(cookiePw) && !isAdminPassword(authHeader)) {
         return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
     }
 

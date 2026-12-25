@@ -1,3 +1,4 @@
+import { adminPassword } from './admin-auth';
 import { approvalLink } from './email-approval';
 import { Resend } from 'resend';
 import { parseEmailToDeal, type ParsedDeal } from './gemini';
@@ -326,7 +327,7 @@ async function triggerAlerts(dealData: ParsedDeal, rawContent?: string, dealId?:
         message = `👤 **CUSTOMER SUPPORT INQUIRY** 👤\n\n**From:** (Check Resend/Email)\n**Subject:** ${dealData.explanation}\n\n**Message:**\n\`\`\`${rawContent?.substring(0, 1500)}\`\`\``;
       } else {
         const internalLink = dealId ? `\n🔗 **Site Details:** https://texascheapflights.com/deal/${dealId}` : "";
-        const socialLink = dealId ? `\n📲 **Socials:** [Post to Socials](https://texascheapflights.com/api/admin/discord-social?dealId=${dealId}&token=${import.meta.env.ADMIN_PASSWORD ?? 'tcf-admin-2026'})` : "";
+        const socialLink = dealId && adminPassword() ? `\n📲 **Socials:** [Post to Socials](https://texascheapflights.com/api/admin/discord-social?dealId=${dealId}&token=${encodeURIComponent(adminPassword())})` : "";
 
         const alertStatus = autoPost
           ? "🚀 **AUTO-POSTED TO SOCIALS**"

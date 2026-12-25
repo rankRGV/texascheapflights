@@ -1,17 +1,9 @@
 import type { APIRoute } from 'astro';
 import { supabase } from '../../../lib/supabase';
+import { isAdminPassword } from '../../../lib/admin-auth';
 
-// Simple admin auth check
-const ADMIN_PASSWORD = import.meta.env.ADMIN_PASSWORD ?? 'tcf-admin-2026';
-
-function isAdmin(request: Request): boolean {
-    const cookie = request.headers.get('cookie') ?? '';
-    const match = cookie.match(/tcf_admin=([^;]+)/);
-    return match?.[1] === ADMIN_PASSWORD;
-}
-
-export const POST: APIRoute = async ({ request }) => {
-    if (!isAdmin(request)) {
+export const POST: APIRoute = async ({ request, cookies }) => {
+    if (!isAdminPassword(cookies.get('tcf_admin')?.value)) {
         return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
     }
 
@@ -39,8 +31,8 @@ export const POST: APIRoute = async ({ request }) => {
     }
 };
 
-export const PATCH: APIRoute = async ({ request }) => {
-    if (!isAdmin(request)) {
+export const PATCH: APIRoute = async ({ request, cookies }) => {
+    if (!isAdminPassword(cookies.get('tcf_admin')?.value)) {
         return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
     }
 

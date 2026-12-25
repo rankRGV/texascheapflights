@@ -1,17 +1,17 @@
 ---
 import '../../styles/global.css';
 import { supabase } from '../../lib/supabase';
+import { isAdminPassword } from '../../lib/admin-auth';
 
 // Password check — simple server-side auth header or query param
 // In production, use proper session auth. This is a lightweight guard.
-const ADMIN_PASSWORD = import.meta.env.ADMIN_PASSWORD ?? 'tcf-admin-2026';
 const url = new URL(Astro.request.url);
 const suppliedPw = url.searchParams.get('pw') ?? Astro.cookies.get('tcf_admin')?.value ?? '';
-const isAuthed = suppliedPw === ADMIN_PASSWORD;
+const isAuthed = isAdminPassword(suppliedPw);
 
 // Set cookie if just authenticated
 if (isAuthed && url.searchParams.has('pw')) {
-  Astro.cookies.set('tcf_admin', ADMIN_PASSWORD, { 
+  Astro.cookies.set('tcf_admin', suppliedPw, { 
     path: '/', 
     maxAge: 60 * 60 * 8, // 8 hours
     httpOnly: true,
