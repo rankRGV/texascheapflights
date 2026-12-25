@@ -216,7 +216,7 @@ const AIRPORT_NAMES: Record<string, string> = {
       </form>
       
       <div style="margin-top: 40px; border-top: 1px solid rgba(27,42,61,0.1); padding-top: 24px; text-align: center;">
-        <button id="unsubscribe-btn" style="background: transparent; border: none; color: #475569; font-size: 12px; cursor: pointer; text-decoration: underline;">Pause all alerts</button>
+        <button id="unsubscribe-btn" data-active={String(subscriber.active !== false)} style="background: transparent; border: none; color: #475569; font-size: 12px; cursor: pointer; text-decoration: underline;">{subscriber.active !== false ? 'Pause all alerts' : 'Your alerts are paused. Turn them back on'}</button>
       </div>
     ) : null}
   </div>
@@ -317,22 +317,28 @@ const AIRPORT_NAMES: Record<string, string> = {
     });
 
     // Unsubscribe handler
-    document.getElementById('unsubscribe-btn')?.addEventListener('click', async () => {
-        if (!confirm('Are you sure you want to pause all alerts? You can re-activate them here anytime.')) return;
+    const pauseBtn = document.getElementById('unsubscribe-btn');
+    pauseBtn?.addEventListener('click', async () => {
+        const pausing = pauseBtn.dataset.active === 'true';
+        if (pausing && !confirm('Are you sure you want to pause all alerts? You can re-activate them here anytime.')) return;
         
         const token = (document.querySelector('input[name="token"]') as HTMLInputElement).value;
         try {
             const res = await fetch('/api/update-preferences', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ token, active: false })
+                body: JSON.stringify({ token, active: !pausing })
             });
             if (res.ok) {
-                alert('Alerts paused. We will stop sending you deal emails until you turn them back on.');
+                alert(pausing
+                    ? 'Alerts paused. We will stop sending you deal emails until you turn them back on.'
+                    : 'Your alerts are back on.');
                 window.location.reload();
+            } else {
+                alert('That did not save. Please try again.');
             }
         } catch (err) {
-            alert('Failed to pause alerts.');
+            alert('That did not save. Please try again.');
         }
     });
   </script>

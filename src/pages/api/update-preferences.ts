@@ -21,6 +21,20 @@ export const POST: APIRoute = async ({ request }) => {
 
         if (lookupError || !subscriber) throw lookupError || new Error('Subscriber not found');
 
+        // Broadcasts go to Resend's list, so pausing has to happen there too. Do it
+        // before saving: if Resend fails, the page must not say the alerts are paused.
+        if (typeof active === 'boolean' && apiKey && audienceId) {
+            const { error: contactError } = await new Resend(apiKey).contacts.update({
+                email: subscriber.email,
+                audienceId,
+                unsubscribed: !active,
+            });
+            // Someone who is not on the Resend list is not getting broadcasts anyway.
+            if (contactError && !(active === false && contactError.name === 'not_found')) {
+                throw new Error('Resend subscription change failed: ' + contactError.message);
+            }
+        }
+
         // Prepare update object
         const updateData: any = {};
         if (alert_scope) updateData.alert_scope = alert_scope;

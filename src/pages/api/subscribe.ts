@@ -41,6 +41,7 @@ export const POST: APIRoute = async ({ request }) => {
 
     // 1. Sync to Supabase Subscribers Table FIRST to get/generate the magical_token
     let magicalToken = '';
+    let alertScope = 'regional';
     let subscriberRecorded = false;
     try {
       const { data: syncData, error: dbError } = await supabase.from('subscribers').upsert({
@@ -48,10 +49,11 @@ export const POST: APIRoute = async ({ request }) => {
         home_airport: airport.toUpperCase(),
         active: true,
         source: 'waitlist'
-      }, { onConflict: 'email' }).select('magical_token').single();
+      }, { onConflict: 'email' }).select('magical_token, alert_scope').single();
 
       if (dbError) throw dbError;
       magicalToken = syncData?.magical_token || '';
+      alertScope = syncData?.alert_scope || alertScope;
       subscriberRecorded = Boolean(syncData);
       console.log(`Contact synced to Supabase database. Token: ${magicalToken ? 'YES' : 'NO'}`);
     } catch (dbErr: any) {
@@ -60,34 +62,25 @@ export const POST: APIRoute = async ({ request }) => {
 
     // 2. Add/Update contact in Resend Audience with the token
     if (audienceId) {
+      const contact = {
+        email,
+        audienceId,
+        unsubscribed: false,
+        properties: {
+          // Without a token from the database, keep whatever Resend already has.
+          ...(magicalToken ? { magical_token: magicalToken } : {}),
+          home_airport: airport.toUpperCase(),
+          alert_scope: alertScope,
+        },
+      } as any;
       try {
-        await resend.contacts.create({
-          email: email,
-          audienceId: audienceId,
-          unsubscribed: false,
-          properties: {
-            magical_token: magicalToken,
-            home_airport: airport.toUpperCase(),
-            alert_scope: 'regional'
-          }
-        } as any);
-        console.log(`Contact added to audience with token metadata`);
+        // The Resend SDK returns errors instead of throwing them. Update first so a
+        // returning subscriber is switched back on, then create if they are new.
+        const updated = await resend.contacts.update(contact);
+        const synced = updated.error ? await resend.contacts.create(contact) : updated;
+        if (synced.error) console.warn('Failed to sync contact to Resend:', synced.error.message);
       } catch (contactErr: any) {
-        // If they exist, update them instead
-        try {
-          await resend.contacts.update({
-            email: email,
-            audienceId: audienceId,
-            properties: {
-              magical_token: magicalToken,
-              home_airport: airport.toUpperCase(),
-              alert_scope: 'regional'
-            }
-          } as any);
-          console.log(`Contact updated in audience with token metadata`);
-        } catch (updateErr: any) {
-          console.warn('Failed to sync contact metadata to Resend:', updateErr.message);
-        }
+        console.warn('Failed to sync contact to Resend:', contactErr.message);
       }
     }
 
