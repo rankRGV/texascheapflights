@@ -69,6 +69,12 @@ export async function parseEmailToDeal(emailSubject: string, emailBody: string):
         text = text.replace(/```json/gi, '').replace(/```/g, '').trim();
 
         const parsedDeal: ParsedDeal = JSON.parse(text);
+        // The model can return null for fields the email does not mention. Left as null
+        // they make the blocklist and repeat checks throw, which skips both.
+        parsedDeal.originAirport = String(parsedDeal.originAirport ?? '').trim().toUpperCase();
+        parsedDeal.destination = String(parsedDeal.destination ?? '').trim();
+        parsedDeal.airline = String(parsedDeal.airline ?? '').trim();
+        if (parsedDeal.isTexasOrigin && (!parsedDeal.originAirport || !parsedDeal.destination)) return null;
         return parsedDeal;
     } catch (error) {
         console.error("Gemini AI Parsing Error:", error);

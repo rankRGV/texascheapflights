@@ -4,7 +4,7 @@ import { parseEmailToDeal, type ParsedDeal } from './gemini';
 import { supabase } from './supabase';
 import { normalizeAirlineName } from './airlines';
 import { publishDealToSocial } from './social-publisher';
-import { getTripLengthBucket, isMateriallyBetter, normalizeDealDestination, parseTravelDateRange } from './deal-quality';
+import { findFatigueReason, parseTravelDateRange } from './deal-quality';
 
 interface RegionalCluster {
   [key: string]: string[];
@@ -178,7 +178,6 @@ async function checkFatigue(
   try {
     const windowStart = new Date(Date.now() - windowMs).toISOString();
     const incomingDates = parseTravelDateRange(travelDates);
-    const incomingProfile = getTripLengthBucket(incomingDates.startDate, incomingDates.endDate);
     const incoming = {
       origin: deal.originAirport,
       destination: deal.destination,
@@ -186,7 +185,8 @@ async function checkFatigue(
       price: deal.price,
       score: deal.totalScore,
       deal_type: deal.totalScore >= 9 ? 'error_fare' : 'sale',
-      ...incomingDates,
+      start_date: incomingDates.startDate,
+      end_date: incomingDates.endDate,
     };
 
     const { data } = await supabase
@@ -199,50 +199,19 @@ async function checkFatigue(
 
     if (!data || data.length === 0) return false;
 
-    const destinationKey = normalizeDealDestination(deal.destination);
-    const sameDestinationDeals = data.filter((existingDeal) =>
-      normalizeDealDestination(existingDeal.destination) === destinationKey,
-    );
-    const sameOriginProfileCount = data.filter((existingDeal) => {
-      if (existingDeal.origin?.toUpperCase() !== deal.originAirport.toUpperCase() || incomingProfile === 'unknown') return false;
-      const existingDates = parseTravelDateRange(existingDeal.travel_dates);
-      return getTripLengthBucket(existingDates.startDate, existingDates.endDate) === incomingProfile;
-    }).length;
-
-    for (const existingDeal of data) {
-      const existingDates = parseTravelDateRange(existingDeal.travel_dates);
-      const existing = {
+    return findFatigueReason(incoming, data.map((existingDeal) => {
+      const dates = parseTravelDateRange(existingDeal.travel_dates);
+      return {
         origin: existingDeal.origin,
         destination: existingDeal.destination,
         airline: normalizeAirlineName(existingDeal.airline),
         price: Number(existingDeal.price) || Number.MAX_SAFE_INTEGER,
         score: typeof existingDeal.score === 'number' ? existingDeal.score : undefined,
         deal_type: existingDeal.deal_type,
-        ...existingDates,
+        start_date: dates.startDate,
+        end_date: dates.endDate,
       };
-
-      if (isMateriallyBetter(incoming, existing)) continue;
-
-      const sameRoute = existing.origin?.toUpperCase() === deal.originAirport.toUpperCase()
-        && normalizeDealDestination(existing.destination) === destinationKey;
-      const sameProfile = existing.origin?.toUpperCase() === deal.originAirport.toUpperCase()
-        && incomingProfile !== 'unknown'
-        && getTripLengthBucket(existing.start_date, existing.end_date) === incomingProfile;
-
-      // Level 1: do not repeat the same Texas origin and destination during
-      // the cooldown window unless the new fare is clearly better.
-      if (sameRoute) return 'route';
-
-      // Level 2: cap ordinary repeats to the same destination across Texas
-      // airports, while preserving materially better exceptions above.
-      if (sameDestinationDeals.length >= 2) return 'destination';
-
-      // Level 3: prevent one airport from receiving a stream of identical
-      // trip-length profiles. Unknown dates are deliberately excluded.
-      if (sameProfile && sameOriginProfileCount >= 3) return 'trip-profile';
-    }
-
-    return false;
+    }));
   } catch (err) {
     console.warn("   ⚠️ Fatigue check failed:", err);
     return false;
@@ -345,7 +314,8 @@ async function triggerAlerts(dealData: ParsedDeal, rawContent?: string, dealId?:
           .select('*', { count: 'exact', head: true })
           .eq('active', true)
           .or(`alert_scope.eq.statewide,and(alert_scope.eq.regional,home_airport.in.(${cluster.join(',')})),and(alert_scope.eq.local,home_airport.eq.${dealData.originAirport.toUpperCase()})`)
-          .lte('max_price', dealData.price || 9999);
+          // No saved maximum means no price limit.
+          .or(`max_price.is.null,max_price.gte.${Number(dealData.price) || 0}`);
 
         clusterCountInfo = `\n👥 **Targeting:** ${count ?? 0} eligible subscribers in the ${dealData.originAirport} region.`;
       }
@@ -364,14 +334,15 @@ async function triggerAlerts(dealData: ParsedDeal, rawContent?: string, dealId?:
             ? "⏳ **RATE LIMITED — Post manually in ~30 min** (another 9/10 was just auto-posted)"
             : "📝 **DRAFT CREATED (Review Required)**";
 
-        message = `🚨 **NEW DEAL FOUND (Score: ${dealData.totalScore}/10)** 🚨\n\n**Status:** ${alertStatus}\n**Route:** ${dealData.originAirport} ➔ ${dealData.destination}\n**Price:** $${dealData.price} on ${dealData.airline}\n${datesText ? `**Dates:** ${datesText}\n` : ''}**Analysis:** ${dealData.explanation}${clusterCountInfo}\n\n🔗 **Verify:** [Check Google Flights](${bookLink})${internalLink}${approvalLink(dealId)}${socialLink}`;
+        message = `🚨 **NEW DEAL FOUND (Score: ${dealData.totalScore}/10)** 🚨\n\n**Status:** ${alertStatus}\n**Route:** ${dealData.originAirport} ➔ ${dealData.destination}\n**Price:** $${dealData.price} on ${dealData.airline || "an unlisted airline"}\n${datesText ? `**Dates:** ${datesText}\n` : ''}**Analysis:** ${dealData.explanation}${clusterCountInfo}\n\n🔗 **Verify:** [Check Google Flights](${bookLink})${internalLink}${approvalLink(dealId)}${socialLink}`;
       }
 
-      await fetch(discordWebhookUrl, {
+      const response = await fetch(discordWebhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: message })
       });
+      if (!response.ok) throw new Error(`Discord rejected the alert (${response.status})`);
       console.log("   ✅ Sent to Discord!");
     }
     return true;

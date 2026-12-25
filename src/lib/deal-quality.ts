@@ -58,6 +58,35 @@ export function isMateriallyBetter(candidate: DiversityCandidate, existing: Dive
 }
 
 /**
+ * Decides whether an incoming deal repeats recent alerts. Each cap only compares
+ * the deal with the alerts it applies to, so an unrelated cheap fare cannot
+ * block a real price drop.
+ */
+export function findFatigueReason(
+    incoming: DiversityCandidate,
+    recent: DiversityCandidate[],
+): 'route' | 'destination' | 'trip-profile' | false {
+    const destinationKey = normalizeDealDestination(incoming.destination);
+    const profile = getTripLengthBucket(incoming.start_date, incoming.end_date);
+    const sameOrigin = (deal: DiversityCandidate) =>
+        deal.origin?.toUpperCase() === incoming.origin.toUpperCase();
+    const sameDestination = recent.filter((deal) =>
+        normalizeDealDestination(deal.destination) === destinationKey);
+    const sameProfile = profile === 'unknown' ? [] : recent.filter((deal) =>
+        sameOrigin(deal) && getTripLengthBucket(deal.start_date, deal.end_date) === profile);
+    const notBetterThanAll = (deals: DiversityCandidate[]) =>
+        deals.some((deal) => !isMateriallyBetter(incoming, deal));
+
+    // Level 1: do not repeat the same route unless the new fare is clearly better.
+    if (notBetterThanAll(sameDestination.filter(sameOrigin))) return 'route';
+    // Level 2: cap repeats of one destination across Texas airports.
+    if (sameDestination.length >= 2 && notBetterThanAll(sameDestination)) return 'destination';
+    // Level 3: cap one airport's identical trip lengths. Unknown dates are excluded.
+    if (sameProfile.length >= 3 && notBetterThanAll(sameProfile)) return 'trip-profile';
+    return false;
+}
+
+/**
  * Keeps a small alert batch varied by route, destination, and trip profile.
  * A materially better fare remains eligible, even when it repeats one of those dimensions.
  */
