@@ -54,7 +54,8 @@ export const POST: APIRoute = async ({ request }) => {
 
         const { Resend } = await import('resend');
         const resend = new Resend(resendApiKey);
-        const response = await resend.emails.get(emailId);
+        // Inbound mail lives under /emails/receiving; emails.get only finds sent mail.
+        const response = await resend.emails.receiving.get(emailId);
 
         if (response.data) {
           finalContent = response.data.text || response.data.html || "";
@@ -67,7 +68,15 @@ export const POST: APIRoute = async ({ request }) => {
       }
 
       // Strip HTML tags before sending to Gemini — prevents prompt injection via malicious HTML emails
-      finalContent = finalContent.replace(/<[^>]*>/g, ' ').replace(/&[a-z]+;/gi, ' ').replace(/\s+/g, ' ').trim();
+      // Keep line breaks: the engine reads "Dates:" and "Book Link:" up to the end of the line.
+      finalContent = finalContent
+        .replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, ' ')
+        .replace(/<br\b[^>]*>|<\/(p|div|tr|li|h[1-6])>/gi, '\n')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&[a-z]+;/gi, ' ')
+        .replace(/[^\S\n]+/g, ' ')
+        .replace(/\s*\n\s*/g, '\n')
+        .trim();
 
       // 4. Process the deal using our shared engine
       await processDeal(emailSubject, finalContent, 'Email/Resend');
