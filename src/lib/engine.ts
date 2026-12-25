@@ -359,7 +359,7 @@ export async function createApprovedDraft(dealData: {
   const resend = new Resend(import.meta.env.RESEND_API_KEY || process.env.RESEND_API_KEY);
   const audienceId = import.meta.env.RESEND_AUDIENCE_ID || process.env.RESEND_AUDIENCE_ID;
   if (!audienceId) throw new Error('Missing Resend audience');
-  const manageLink = 'https://texascheapflights.com/manage-subscription?token={{contact.magical_token}}';
+  const manageLink = 'https://texascheapflights.com/manage-subscription?token={{{contact.magical_token}}}';
 
         const broadcastPayload = {
           audienceId,

@@ -17,7 +17,7 @@ if (!post) {
 
 const postUrl = `https://texascheapflights.com/blog/${post.slug}`;
 const heroImage = post.heroImage?.src ? `https://texascheapflights.com${post.heroImage.src}` : null;
-const manageLink = 'https://texascheapflights.com/manage-subscription?token={{contact.magical_token}}';
+const manageLink = 'https://texascheapflights.com/manage-subscription?token={{{contact.magical_token}}}';
 const subject = subjectOverride || post.metaTitle || post.title;
 const previewText = post.description.length > 140 ? `${post.description.slice(0, 137)}...` : post.description;
 const tldrItems = (post.tldr || []).slice(0, 3);

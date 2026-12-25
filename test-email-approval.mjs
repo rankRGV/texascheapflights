@@ -22,4 +22,6 @@ assert.equal((await run('POST')).status,303);
 assert.equal(drafts.length,1);
 assert.equal(drafts[0].send,false);
 assert.match(drafts[0].html,/March 7/);
+assert.match(drafts[0].html,/token=\{\{\{contact\.magical_token\}\}\}/);
+assert.match((await run('GET')).headers.get('Content-Security-Policy'),/form-action 'self' https:\/\/resend\.com/);
 console.log('Approval tests passed');

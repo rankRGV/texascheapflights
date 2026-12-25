@@ -4,7 +4,8 @@ import { createApprovedDraft } from '../../../lib/engine';
 import { supabase } from '../../../lib/supabase';
 
 const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-  'Content-Security-Policy': "default-src 'none'; form-action 'self'; frame-ancestors 'none'" };
+  'Content-Security-Policy': "default-src 'none'; form-action 'self' https://resend.com; frame-ancestors 'none'" };
+// Browsers also apply form-action to the redirect after the form is submitted.
 const reply = (text: string, status: number) => new Response(text, { status, headers });
 const escape = (s: string) => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 
