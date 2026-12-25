@@ -41,12 +41,23 @@ function canonicalize(value?: string | null): string {
     .trim();
 }
 
+// Short codes ("aa", "ba", "ana") must be whole words. As substrings they turn
+// Air Canada and Japan Airlines into ANA, and VivaAerobus into American.
+function findRule(airline?: string | null): AirlineRule | undefined {
+  const cleaned = canonicalize(airline);
+  const words = (airline ?? '').toLowerCase().split(/[^a-z0-9]+/);
+  return AIRLINE_RULES.find((rule) => rule.patterns.some((pattern) => {
+    const key = canonicalize(pattern);
+    return key.length <= 3 ? words.includes(key) : cleaned.includes(key);
+  }));
+}
+
 export function normalizeAirlineName(airline?: string | null): string {
   const cleaned = canonicalize(airline);
 
   if (!cleaned) return 'Unknown Airline';
 
-  const matched = AIRLINE_RULES.find((rule) => rule.patterns.some((pattern) => cleaned.includes(canonicalize(pattern))));
+  const matched = findRule(airline);
   if (matched) return matched.canonical;
 
   return (airline ?? 'Unknown Airline').trim() || 'Unknown Airline';
@@ -56,7 +67,7 @@ export function getCarrierTier(airline?: string | null): CarrierTier {
   const cleaned = canonicalize(airline);
   if (!cleaned) return 'unknown';
 
-  const matched = AIRLINE_RULES.find((rule) => rule.patterns.some((pattern) => cleaned.includes(canonicalize(pattern))));
+  const matched = findRule(airline);
   return matched?.tier ?? 'unknown';
 }
 
