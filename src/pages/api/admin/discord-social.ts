@@ -1,14 +1,14 @@
 import type { APIRoute } from 'astro';
 import { supabase } from '../../../lib/supabase';
+import { isAdminPassword } from '../../../lib/admin-auth';
 import { publishDealToSocial } from '../../../lib/social-publisher';
 
 // GET renders a confirmation page to prevent Discord unfurler from auto-triggering
 export const GET: APIRoute = async ({ url }) => {
-    const ADMIN_PASSWORD = import.meta.env.ADMIN_PASSWORD ?? 'tcf-admin-2026';
     const dealId = url.searchParams.get('dealId');
     const token = url.searchParams.get('token');
 
-    if (token !== ADMIN_PASSWORD) {
+    if (!isAdminPassword(token)) {
         return new Response(
             `<html>
                 <body style="font-family: sans-serif; text-align: center; padding: 50px;">
@@ -70,9 +70,8 @@ export const POST: APIRoute = async ({ request }) => {
         const formData = await request.formData();
         const dealId = formData.get('dealId')?.toString();
         const token = formData.get('token')?.toString();
-        const ADMIN_PASSWORD = import.meta.env.ADMIN_PASSWORD ?? 'tcf-admin-2026';
 
-        if (token !== ADMIN_PASSWORD) {
+        if (!isAdminPassword(token)) {
             return new Response('Unauthorized', { status: 401 });
         }
 
@@ -98,7 +97,7 @@ export const POST: APIRoute = async ({ request }) => {
             );
         }
 
-        await publishDealToSocial(deal);
+        const result = await publishDealToSocial(deal);
 
         return new Response(
             `<html>
@@ -117,8 +116,8 @@ export const POST: APIRoute = async ({ request }) => {
                 <body>
                     <div class="card">
                         <div class="icon">🚀 ✅</div>
-                        <h1>Posted to Socials!</h1>
-                        <p>The deal from <strong>${deal.origin}</strong> to <strong>${deal.destination}</strong> ($${deal.price}) was published directly to Facebook and Instagram.</p>
+                        <h1>${result.skipped ? 'Already Posted' : 'Posted to Socials!'}</h1>
+                        <p>The deal from <strong>${deal.origin}</strong> to <strong>${deal.destination}</strong> ($${deal.price}) ${result.skipped ? 'was already posted or is being posted now. Nothing new was published.' : 'was published directly to Facebook and Instagram.'}</p>
                         <a href="javascript:window.close();" class="btn">Close Window</a>
                     </div>
                 </body>

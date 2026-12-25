@@ -1,5 +1,6 @@
 import { buildSocialWebhookPayload, type SocialVisualVariant } from './social-payload';
 import { formatSocialTravelDates } from './social-travel-dates';
+import { adminPassword } from './admin-auth';
 import { supabase } from './supabase';
 import type { ShowcaseDeal } from './deal-showcase';
 
@@ -25,6 +26,9 @@ const SUPABASE_URL = import.meta.env.SUPABASE_URL || process.env.SUPABASE_URL ||
 function env(name: string): string {
   return import.meta.env[name] || process.env[name] || '';
 }
+
+/** Meta answered and refused, so nothing was published by that call. */
+class MetaRejection extends Error {}
 
 function requireConfig() {
   if (!ACCESS_TOKEN) {
@@ -54,7 +58,7 @@ async function metaPost(path: string, values: Record<string, string | number | b
   const body = await response.json() as MetaResponse;
 
   if (!response.ok || body.error) {
-    throw new Error('Meta API ' + path + ' failed: ' + (body.error?.message || response.statusText));
+    throw new MetaRejection('Meta API ' + path + ' failed: ' + (body.error?.message || response.statusText));
   }
 
   return body;
@@ -116,7 +120,7 @@ function buildSocialCopy(deal: SocialDeal, variant: SocialVisualVariant) {
   };
 }
 
-async function publishInstagramImage(imageUrl: string, caption: string, mediaType = 'IMAGE', extra: Record<string, string> = {}) {
+async function createInstagramContainer(imageUrl: string, caption: string, mediaType = 'IMAGE', extra: Record<string, string> = {}): Promise<string> {
   const container = await metaPost('/' + INSTAGRAM_USER_ID + '/media', {
     image_url: imageUrl,
     caption,
@@ -126,10 +130,31 @@ async function publishInstagramImage(imageUrl: string, caption: string, mediaTyp
 
   if (!container.id) throw new Error('Instagram did not return a media container ID.');
   await sleep(8000);
+  return container.id;
+}
 
-  return metaPost('/' + INSTAGRAM_USER_ID + '/media_publish', {
-    creation_id: container.id,
-  });
+function publishInstagramContainer(containerId: string) {
+  return metaPost('/' + INSTAGRAM_USER_ID + '/media_publish', { creation_id: containerId });
+}
+
+/**
+ * Marks the deal as posted before anything goes out. The database applies the
+ * update to only one caller, so a double click cannot publish the deal twice.
+ */
+async function claimDeal(dealId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('deals')
+    .update({ posted_to_social: true })
+    .eq('id', dealId)
+    .or('posted_to_social.is.null,posted_to_social.eq.false')
+    .select('id');
+  if (error) throw new Error('Could not reserve the deal for posting: ' + error.message);
+  return Boolean(data?.length);
+}
+
+async function releaseDeal(dealId: string) {
+  const { error } = await supabase.from('deals').update({ posted_to_social: false }).eq('id', dealId);
+  if (error) console.warn('Nothing was posted, but the deal is still marked as posted:', error.message);
 }
 
 export async function publishDealToSocial(deal: SocialDeal) {
@@ -140,74 +165,95 @@ export async function publishDealToSocial(deal: SocialDeal) {
     return { skipped: true, reason: 'already-posted', dealId: deal.id };
   }
 
-  const adminPassword = env('ADMIN_PASSWORD') || 'tcf-admin-2026';
-  const cardSecret = env('DEAL_CARD_SECRET') || adminPassword;
+  const cardSecret = env('DEAL_CARD_SECRET') || adminPassword();
+  if (!cardSecret) throw new Error('DEAL_CARD_SECRET or ADMIN_PASSWORD is not configured.');
   const payload = buildSocialWebhookPayload(deal, cardSecret);
   const variant = payload.social_context.variant;
   const copy = buildSocialCopy(deal, variant);
   const filePrefix = deal.id + '-' + variant;
 
-  const feedImageUrl = await materializeImage(payload.social_context.deal_card_url, filePrefix + '-feed.png');
-  const storyImageUrl = env('META_PUBLISH_STORIES').toLowerCase() === 'true'
-    ? await materializeImage(payload.social_context.story_deal_card_url, filePrefix + '-story.png')
-    : null;
+  if (!await claimDeal(deal.id)) {
+    return { skipped: true, reason: 'already-posted', dealId: deal.id };
+  }
 
-  const facebook = await metaPost('/' + PAGE_ID + '/photos', {
-    url: feedImageUrl,
-    caption: copy.facebook,
-  });
-
-  const instagram = await publishInstagramImage(feedImageUrl, copy.instagram);
-
-  const result: Record<string, unknown> = {
-    skipped: false,
-    dealId: deal.id,
-    variant,
-    facebookPostId: facebook.post_id || facebook.id || null,
-    instagramPostId: instagram.id || null,
-  };
-
-  if (storyImageUrl) {
-    const facebookStoryPhoto = await metaPost('/' + PAGE_ID + '/photos', {
-      url: storyImageUrl,
-      published: false,
-    });
-    const facebookStory = facebookStoryPhoto.id
-      ? await metaPost('/' + PAGE_ID + '/photo_stories', { photo_id: facebookStoryPhoto.id })
+  // Do every step that can fail quietly first. Until the Facebook call, nothing is
+  // public, so a failure releases the deal and the approval can be retried.
+  let feedImageUrl: string;
+  let storyImageUrl: string | null;
+  let instagramContainer: string;
+  try {
+    feedImageUrl = await materializeImage(payload.social_context.deal_card_url, filePrefix + '-feed.png');
+    storyImageUrl = env('META_PUBLISH_STORIES').toLowerCase() === 'true'
+      ? await materializeImage(payload.social_context.story_deal_card_url, filePrefix + '-story.png')
       : null;
-
-    const instagramStory = await publishInstagramImage(
-      storyImageUrl,
-      '',
-      'STORIES',
-      {
-        link_sticker: JSON.stringify({ link: deal.booking_link || 'https://texascheapflights.com/deal/' + deal.id }),
-      },
-    );
-
-    result.facebookStoryId = facebookStory?.id || null;
-    result.instagramStoryId = instagramStory.id || null;
+    instagramContainer = await createInstagramContainer(feedImageUrl, copy.instagram);
+  } catch (error) {
+    await releaseDeal(deal.id);
+    throw error;
   }
 
-  if (
-    env('META_COMMENT_SNAPSHOT').toLowerCase() === 'true'
-    && result.facebookPostId
-  ) {
-    const comment = await metaPost('/' + result.facebookPostId + '/comments', {
-      message: payload.social_context.google_flights_snapshot.comment_text,
-      attachment_url: payload.social_context.savings_snapshot_card_url,
+  // Once something may be public, the deal stays marked as posted even on an
+  // error. Retrying would put a second copy on Facebook.
+  const live: string[] = [];
+  try {
+    const facebook = await metaPost('/' + PAGE_ID + '/photos', {
+      url: feedImageUrl,
+      caption: copy.facebook,
     });
-    result.facebookCommentId = comment.id || null;
+    live.push('Facebook post');
+
+    const instagram = await publishInstagramContainer(instagramContainer);
+    live.push('Instagram post');
+
+    const result: Record<string, unknown> = {
+      skipped: false,
+      dealId: deal.id,
+      variant,
+      facebookPostId: facebook.post_id || facebook.id || null,
+      instagramPostId: instagram.id || null,
+    };
+
+    if (storyImageUrl) {
+      const facebookStoryPhoto = await metaPost('/' + PAGE_ID + '/photos', {
+        url: storyImageUrl,
+        published: false,
+      });
+      const facebookStory = facebookStoryPhoto.id
+        ? await metaPost('/' + PAGE_ID + '/photo_stories', { photo_id: facebookStoryPhoto.id })
+        : null;
+
+      const instagramStory = await publishInstagramContainer(await createInstagramContainer(
+        storyImageUrl,
+        '',
+        'STORIES',
+        {
+          link_sticker: JSON.stringify({ link: deal.booking_link || 'https://texascheapflights.com/deal/' + deal.id }),
+        },
+      ));
+
+      result.facebookStoryId = facebookStory?.id || null;
+      result.instagramStoryId = instagramStory.id || null;
+    }
+
+    if (
+      env('META_COMMENT_SNAPSHOT').toLowerCase() === 'true'
+      && result.facebookPostId
+    ) {
+      const comment = await metaPost('/' + result.facebookPostId + '/comments', {
+        message: payload.social_context.google_flights_snapshot.comment_text,
+        attachment_url: payload.social_context.savings_snapshot_card_url,
+      });
+      result.facebookCommentId = comment.id || null;
+    }
+
+    return result;
+  } catch (error) {
+    if (!live.length && error instanceof MetaRejection) {
+      await releaseDeal(deal.id);
+      throw error;
+    }
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error((live.length ? 'Already live: ' + live.join(', ') + '. ' : 'Check Facebook before retrying. ')
+      + 'The deal stays marked as posted so it cannot be duplicated. ' + reason);
   }
-
-  const { error: updateError } = await supabase
-    .from('deals')
-    .update({ posted_to_social: true })
-    .eq('id', deal.id);
-
-  if (updateError) {
-    console.warn('Social post succeeded but deal status update failed:', updateError.message);
-  }
-
-  return result;
 }
