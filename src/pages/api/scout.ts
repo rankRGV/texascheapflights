@@ -204,6 +204,7 @@ export const GET: APIRoute = async ({ request }) => {
         const tripLength = isShadow ? shadowTripLength : 'rotating';
         const windows: Record<string,string> = {};
         let allDealsFound: ScoutCandidate[] = [];
+        const failedOrigins: string[] = [];
 
         console.log(`   📍 Selected batch for this sweep: ${scoutList.join(', ')}`);
 
@@ -221,9 +222,19 @@ export const GET: APIRoute = async ({ request }) => {
 
             const url = `https://serpapi.com/search.json?${params.toString()}`;
 
-            const res = await fetch(url);
-            const data = await res.json();
-            if (!res.ok || data.error || !Array.isArray(data.deals)) throw new Error('Scout Deals lookup failed');
+            // One airport failing must not discard searches already paid for today.
+            let data: any;
+            try {
+                const res = await fetch(url);
+                data = await res.json();
+                // SerpApi reports an empty search as HTTP 200 with an error message.
+                if (res.ok && /hasn't returned any results/i.test(data.error || '')) continue;
+                if (!res.ok || data.error || !Array.isArray(data.deals)) throw new Error('Lookup failed');
+            } catch {
+                console.error(`   ❌ Scout lookup failed for ${origin}`);
+                failedOrigins.push(origin);
+                continue;
+            }
 
             const destinations = extractDestinations(data);
             if (destinations.length > 0) {
@@ -233,6 +244,8 @@ export const GET: APIRoute = async ({ request }) => {
                     tripPriority(d.destinationCode,d.start_date,d.end_date) >= 0)));
             }
         }
+
+        if (failedOrigins.length === scoutList.length) throw new Error('Every Scout lookup failed');
 
         if (allDealsFound.length === 0) {
             console.log(`   ❌ Scout found no candidates that cleared the value thresholds today.`);
@@ -244,7 +257,7 @@ export const GET: APIRoute = async ({ request }) => {
                     sourceEngine,
                     tripLength, windows,
                     selectedOrigins: scoutList,
-                    dealsFound: 0,
+                    dealsFound: 0, failedOrigins,
                     topDeals: [],
                     sideEffects: {
                         creditSlotsReserved: slots, processDealCalled: false,
@@ -255,7 +268,7 @@ export const GET: APIRoute = async ({ request }) => {
                     }
                 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
             }
-            return new Response(JSON.stringify({ message: "No deals found." }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+            return new Response(JSON.stringify({ message: "No deals found.", failedOrigins }), { status: 200, headers: { 'Content-Type': 'application/json' } });
         }
 
         const topDeals = selectTopDeals(allDealsFound);
@@ -305,7 +318,7 @@ export const GET: APIRoute = async ({ request }) => {
                 tripLength, windows,
                 validation: shouldValidateWithFli ? 'fli' : 'none',
                 selectedOrigins: scoutList,
-                dealsFound: allDealsFound.length,
+                dealsFound: allDealsFound.length, failedOrigins,
                 topDeals: validatedDeals,
                 observations: observationResult,
                 sideEffects: {
@@ -352,7 +365,8 @@ export const GET: APIRoute = async ({ request }) => {
         return new Response(JSON.stringify({
             success: true,
             dealsFound: allDealsFound.length,
-            dealsProcessedByEngine: processedCount
+            dealsProcessedByEngine: processedCount,
+            failedOrigins
         }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
     } catch {

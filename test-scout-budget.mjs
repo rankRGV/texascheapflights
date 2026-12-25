@@ -41,3 +41,18 @@ assert.equal(result.topDeals[0].start_date,'2027-03-07');
 assert.equal((await (await run('test')).json()).skipped,true);
 assert.equal(calls,4);
 console.log('Scout budget and endpoint checks passed');
+// One airport failing or returning nothing must not discard the others.
+claimed.clear();
+const okFetch=globalThis.fetch; let n=0;
+globalThis.fetch=async url=>{
+ if(url.includes('account.json'))return okFetch(url);
+ n++; if(n===1)return Response.json({error:"Google Flights Deals hasn't returned any results for this query."});
+ if(n===2)return Response.json({error:'timeout'},{status:500});
+ return okFetch(url);
+};
+const mixed=await (await run('test')).json();
+assert.equal(n,4);assert.equal(mixed.success,true);assert.equal(mixed.dealsFound,2);assert.equal(mixed.failedOrigins.length,1);
+claimed.clear();
+globalThis.fetch=async url=>url.includes('account.json')?okFetch(url):Response.json({error:'x'},{status:500});
+assert.equal((await run('test')).status,500);
+console.log('Scout partial failure checks passed');
