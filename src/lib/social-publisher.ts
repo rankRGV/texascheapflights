@@ -238,6 +238,8 @@ export async function publishDealToSocial(deal: SocialDeal) {
     if (
       env('META_COMMENT_SNAPSHOT').toLowerCase() === 'true'
       && result.facebookPostId
+      // Without Google's average there is no savings claim to show.
+      && payload.social_context.savings.reference_price
     ) {
       const comment = await metaPost('/' + result.facebookPostId + '/comments', {
         message: payload.social_context.google_flights_snapshot.comment_text,

@@ -1,35 +1,11 @@
 import { adminPassword } from './admin-auth';
-import { approvalLink } from './email-approval';
 import { Resend } from 'resend';
+import { getClusterAirports } from './regions';
 import { parseEmailToDeal, type ParsedDeal } from './gemini';
 import { supabase } from './supabase';
 import { normalizeAirlineName } from './airlines';
 import { publishDealToSocial } from './social-publisher';
 import { findFatigueReason, parseTravelDateRange } from './deal-quality';
-
-interface RegionalCluster {
-  [key: string]: string[];
-}
-
-const REGIONAL_CLUSTERS: RegionalCluster = {
-  'RGV': ['MFE', 'HRL', 'BRO', 'CRP'],
-  'CENTRAL': ['SAT', 'AUS', 'LRD', 'GRK', 'ABI'],
-  'HOUSTON': ['IAH', 'HOU', 'CRP'],
-  'DALLAS': ['DFW', 'DAL', 'TYR', 'GGG'],
-  'WEST': ['ELP', 'MAF', 'LBB', 'AMA']
-};
-
-/**
- * Returns a list of airports that should be considered "nearby" for a given origin.
- * This powers the 'Regional' alert scope.
- */
-function getClusterAirports(origin: string): string[] {
-  const originUpper = origin.toUpperCase();
-  const clusters = Object.values(REGIONAL_CLUSTERS).filter(c => c.includes(originUpper));
-  // Flatten and unique
-  const nearby = Array.from(new Set(clusters.flat()));
-  return nearby.length > 0 ? nearby : [originUpper];
-}
 
 export async function processDeal(title: string, content: string, source: string) {
   console.log(`🤖 Processing deal from ${source}: ${title}`);
@@ -335,7 +311,7 @@ async function triggerAlerts(dealData: ParsedDeal, rawContent?: string, dealId?:
             ? "⏳ **RATE LIMITED — Post manually in ~30 min** (another 9/10 was just auto-posted)"
             : "📝 **DRAFT CREATED (Review Required)**";
 
-        message = `🚨 **NEW DEAL FOUND (Score: ${dealData.totalScore}/10)** 🚨\n\n**Status:** ${alertStatus}\n**Route:** ${dealData.originAirport} ➔ ${dealData.destination}\n**Price:** $${dealData.price} on ${dealData.airline || "an unlisted airline"}\n${datesText ? `**Dates:** ${datesText}\n` : ''}**Analysis:** ${dealData.explanation}${clusterCountInfo}\n\n🔗 **Verify:** [Check Google Flights](${bookLink})${internalLink}${approvalLink(dealId)}${socialLink}`;
+        message = `🚨 **NEW DEAL FOUND (Score: ${dealData.totalScore}/10)** 🚨\n\n**Status:** ${alertStatus}\n**Route:** ${dealData.originAirport} ➔ ${dealData.destination}\n**Price:** $${dealData.price} on ${dealData.airline || "an unlisted airline"}\n${datesText ? `**Dates:** ${datesText}\n` : ''}**Analysis:** ${dealData.explanation}${clusterCountInfo}\n\n🔗 **Verify:** [Check Google Flights](${bookLink})${internalLink}${socialLink}`;
       }
 
       const response = await fetch(discordWebhookUrl, {
@@ -365,7 +341,7 @@ export async function createApprovedDraft(dealData: {
         const broadcastPayload = {
           audienceId,
           from: 'Texas Cheap Flights <waitlist@texascheapflights.com>',
-          subject: `✈️ ALERT: ${dealData.originAirport} ➔ ${dealData.destination} for $${dealData.price}!`,
+          subject: `✈️ ${dealData.originAirport} ➔ ${dealData.destination} for $${dealData.price}!`,
           name: `Deal: ${dealData.originAirport} to ${dealData.destination}`,
           send: false, // Ensure we only create drafts per user request
           html: `
@@ -378,14 +354,14 @@ export async function createApprovedDraft(dealData: {
 
               <!-- Urgency Strip -->
               <div style="background-color: #fff7ed; border-bottom: 2px solid #fed7aa; padding: 11px 24px; text-align: center;">
-                <p style="margin: 0; font-size: 13px; font-weight: 700; color: #c2410c;">⚡ Error fares vanish within 12–24 hours — usually before airlines catch them.</p>
+                <p style="margin: 0; font-size: 13px; font-weight: 700; color: #c2410c;">Fares change fast. Check the live price before you book.</p>
               </div>
 
               <!-- Main Content -->
               <div style="padding: 40px 32px 32px 32px;">
 
                 <!-- Tag -->
-                <p style="margin: 0 0 10px 0; font-size: 11px; font-weight: 800; color: #f59e0b; text-transform: uppercase; letter-spacing: 2.5px;">🔥 Error Fare Detected</p>
+                <p style="margin: 0 0 10px 0; font-size: 11px; font-weight: 800; color: #f59e0b; text-transform: uppercase; letter-spacing: 2.5px;">Flight Deal</p>
 
                 <!-- Route Headline -->
                 <h2 style="margin: 0 0 6px 0; font-size: 38px; font-weight: 900; color: #0f172a; line-height: 1.05; letter-spacing: -0.5px;">${dealData.originAirport} → ${dealData.destination}</h2>
@@ -414,11 +390,11 @@ export async function createApprovedDraft(dealData: {
                 </div>
 
                 <!-- Body Copy -->
-                <p style="margin: 0 0 32px 0; font-size: 16px; color: #334155; line-height: 1.75;">This is your window. Error fares like this can disappear fast once airlines correct the price. Verify the fare, check cancellation terms, and book only if the trip makes sense for you.</p>
+                <p style="margin: 0 0 32px 0; font-size: 16px; color: #334155; line-height: 1.75;">This fare can change at any time. Verify the price, check cancellation terms, and book only if the trip makes sense for you.</p>
 
                 <!-- CTA -->
                 <div style="text-align: center; margin-bottom: 14px;">
-                  <a href="${bookLink}" style="display: inline-block; background-color: #f59e0b; color: #0f172a; font-size: 15px; font-weight: 900; text-decoration: none; padding: 18px 44px; border-radius: 6px; text-transform: uppercase; letter-spacing: 2px;">Lock In This Price &rarr;</a>
+                  <a href="${bookLink}" style="display: inline-block; background-color: #f59e0b; color: #0f172a; font-size: 15px; font-weight: 900; text-decoration: none; padding: 18px 44px; border-radius: 6px; text-transform: uppercase; letter-spacing: 2px;">Check This Fare &rarr;</a>
                 </div>
 
                 <!-- Trust Line Under CTA -->

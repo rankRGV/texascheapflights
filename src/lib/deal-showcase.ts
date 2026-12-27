@@ -11,6 +11,7 @@ export interface ShowcaseDeal {
   sent_at?: string | null;
   created_at?: string | null;
   travel_dates?: string | null;
+  raw_title?: string | null;
 }
 
 type ShowcaseOptions = {
@@ -118,33 +119,25 @@ export function curateShowcaseDeals<T extends ShowcaseDeal>(
   return [...strict, ...relaxed].slice(0, limit);
 }
 
-export function estimateReferencePrice(deal: ShowcaseDeal): number {
-  const price = deal.price ?? 0;
-  if (!price) return 850;
-
-  const tier = getCarrierTier(deal.airline);
-  const baseMultiplier = {
-    premium: 2.9,
-    legacy: 2.5,
-    hybrid: 2.2,
-    regional: 2.1,
-    unknown: 2.1,
-    ulcc: 1.7,
-  }[tier];
-
-  const typeBoost = deal.deal_type === 'error_fare' || (deal.score ?? 0) >= 9 ? 0.35 : 0.1;
-  return Math.max(price + 120, Math.round(price * (baseMultiplier + typeBoost)));
+/**
+ * Google's average price for the route, which Scout saves in the deal title.
+ * Null when we never received one. Never estimate it: readers take it as fact.
+ */
+export function googleAverage(deal: Pick<ShowcaseDeal, 'price' | 'raw_title'>): number | null {
+  const average = Number(deal.raw_title?.match(/\(Google average \$(\d+)\)/)?.[1]);
+  return average && deal.price && average > deal.price ? average : null;
 }
 
 export function mapDealToShowcaseCard(deal: ShowcaseDeal) {
+  const average = googleAverage(deal);
+  const found = deal.sent_at || deal.created_at;
   return {
-    type: 'cash_glitch',
     origin: deal.origin,
     dest: deal.destination,
-    glitch_price: deal.price ? `$${deal.price}` : 'Unlisted',
-    normal_price: `$${estimateReferencePrice(deal)}`,
+    price: deal.price ? `$${deal.price}` : 'Check fare',
+    average: average ? `$${average}` : null,
+    percentBelow: average && deal.price ? Math.round(100 * (1 - deal.price / average)) : null,
     airline: normalizeAirlineName(deal.airline),
-    lifespan: (deal.deal_type === 'error_fare' || (deal.score ?? 0) >= 9) ? '4h' : '24h',
-    icon: (deal.deal_type === 'error_fare' || (deal.score ?? 0) >= 9) ? 'zap' : 'globe'
+    found: found ? new Date(found).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' }) : null,
   };
 }

@@ -1,5 +1,5 @@
 import { normalizeAirlineName } from './airlines';
-import { estimateReferencePrice, type ShowcaseDeal } from './deal-showcase';
+import { googleAverage, type ShowcaseDeal } from './deal-showcase';
 
 export type SocialVisualVariant = 'radar' | 'regional' | 'weekend' | 'last-call';
 
@@ -39,7 +39,7 @@ function buildDealCardUrl(deal: DealForSocial, imageSecretKey: string, variant: 
 function buildSavingsSnapshotUrl(
   deal: DealForSocial,
   savings: {
-    referencePrice: number;
+    referencePrice: number | null;
     savingsAmount: number | null;
     savingsPercent: number | null;
   }
@@ -49,10 +49,10 @@ function buildSavingsSnapshotUrl(
     destination: deal.destination,
     airline: normalizeAirlineName(deal.airline),
     dates: deal.travel_dates || 'Flexible Dates',
-    reference: String(savings.referencePrice),
   });
 
   if (deal.price) params.set('price', String(deal.price));
+  if (savings.referencePrice) params.set('reference', String(savings.referencePrice));
   if (savings.savingsAmount) params.set('savings', String(savings.savingsAmount));
   if (savings.savingsPercent) params.set('percent', String(savings.savingsPercent));
 
@@ -61,10 +61,10 @@ function buildSavingsSnapshotUrl(
 
 export function buildSocialWebhookPayload(deal: DealForSocial, imageSecretKey: string) {
   const variant = selectSocialVisualVariant(deal.id);
-  const referencePrice = estimateReferencePrice(deal);
+  const referencePrice = googleAverage(deal);
   const dealPrice = typeof deal.price === 'number' ? deal.price : null;
-  const savingsAmount = dealPrice ? Math.max(0, referencePrice - dealPrice) : null;
-  const savingsPercent = dealPrice && referencePrice > dealPrice
+  const savingsAmount = dealPrice && referencePrice ? Math.max(0, referencePrice - dealPrice) : null;
+  const savingsPercent = dealPrice && referencePrice && referencePrice > dealPrice
     ? Math.round(((referencePrice - dealPrice) / referencePrice) * 100)
     : null;
   const googleFlightsUrl = deal.booking_link || buildGoogleFlightsSearchUrl(deal);
@@ -75,7 +75,7 @@ export function buildSocialWebhookPayload(deal: DealForSocial, imageSecretKey: s
   });
   const route = `${deal.origin} to ${deal.destination}`;
   const savingsText = savingsAmount && savingsPercent
-    ? `Google Flights check: ${route} is showing around $${dealPrice} roundtrip, roughly $${savingsAmount} (${savingsPercent}%) below our Texas scout benchmark.`
+    ? `Google Flights check: ${route} is showing around $${dealPrice} roundtrip, roughly $${savingsAmount} (${savingsPercent}%) below Google's average for the route.`
     : `Google Flights check: ${route} is worth verifying against live pricing before the fare moves.`;
 
   return {
@@ -95,7 +95,7 @@ export function buildSocialWebhookPayload(deal: DealForSocial, imageSecretKey: s
         reference_price: referencePrice,
         savings_amount: savingsAmount,
         savings_percent: savingsPercent,
-        benchmark_source: 'Texas Cheap Flights scout estimate',
+        benchmark_source: 'Google Flights average price',
       },
       google_flights_snapshot: {
         enabled: true,

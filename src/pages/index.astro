@@ -87,7 +87,7 @@ const HOW_IT_WORKS = [
     step: '02',
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-zap"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
     title: 'We catch the deal',
-    desc: 'We track error fares (pricing mistakes that slash a fare for a few hours) and point deals (miles that go further from Texas than the price chart suggests). You get the alert the second one shows up.'
+    desc: 'We track error fares (pricing mistakes that slash a fare for a few hours) and point deals (miles that go further from Texas than the price chart suggests). The best ones go in your weekly email.'
   },
   {
     step: '03',
@@ -148,7 +148,7 @@ let DB_FEATURED_DEALS: any[] = [];
 try {
   const { data: featuredData } = await supabase
     .from('deals')
-    .select('id, origin, destination, price, airline, deal_type, score')
+    .select('id, origin, destination, price, airline, deal_type, score, raw_title, sent_at')
     .not('sent_at', 'is', null)
     .gte('score', 7)
     .order('sent_at', { ascending: false })
@@ -158,50 +158,6 @@ try {
     DB_FEATURED_DEALS = curateShowcaseDeals(featuredData, { limit: 4, maxPerAirline: 1, maxPerOrigin: 1 }).map(mapDealToShowcaseCard);
   }
 } catch (_) {}
-
-const FEATURED_DEALS = DB_FEATURED_DEALS.length > 0 ? DB_FEATURED_DEALS : [
-  {
-    type: 'cash_glitch',
-    origin: 'MFE',
-    dest: 'Orlando',
-    glitch_price: '$95',
-    normal_price: '$450',
-    airline: 'American',
-    lifespan: '4h',
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`
-  },
-  {
-    type: 'cash_glitch',
-    origin: 'SAT',
-    dest: 'London',
-    glitch_price: '$420',
-    normal_price: '$1,200',
-    airline: 'British Airways',
-    lifespan: '12h',
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`
-  },
-  {
-    type: 'award_sweet_spot',
-    origin: 'LRD',
-    dest: 'Cancun',
-    points: '15,000',
-    cash: '$580',
-    airline: 'United',
-    alliance: 'Star Alliance',
-    tags: ['Regional Shortcut', 'Zero Fees'],
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`
-  },
-  {
-    type: 'cash_glitch',
-    origin: 'HRL',
-    dest: 'Cancun',
-    glitch_price: '$290',
-    normal_price: '$1,100',
-    airline: 'United',
-    lifespan: '24h',
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`
-  }
-];
 
 let subscriberCount: number | null = null;
 let archivedAlertCount: number | null = null;
@@ -414,7 +370,7 @@ const proofLine = subscriberCount !== null && archivedAlertCount !== null
               <span>Founding list is open</span>
             </div>
             <p class="text-center text-[11px] text-tcf-ink-muted font-body leading-relaxed">
-              No spam · One alert when your airport has a deal · Unsubscribe anytime
+              One email a week with deals near your airport · Unsubscribe anytime
             </p>
           </form>
 
@@ -691,7 +647,7 @@ const proofLine = subscriberCount !== null && archivedAlertCount !== null
   </section>
 
   <!-- ═══════════════════════════ FEATURED DEALS ═══════════════════════════ -->
-  <section id="featured-deals" class="section-padding relative overflow-hidden bg-tcf-paper">
+  <section id="featured-deals" hidden={DB_FEATURED_DEALS.length === 0} class="section-padding relative overflow-hidden bg-tcf-paper">
     <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-tcf-ink/10 to-transparent"></div>
     <div class="max-w-7xl mx-auto px-6 relative z-10">
       <div class="flex flex-col md:flex-row md:items-end justify-between gap-8 mb-20 anim-fade-up">
@@ -709,86 +665,41 @@ const proofLine = subscriberCount !== null && archivedAlertCount !== null
       </div>
 
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
-        {FEATURED_DEALS.map((deal: any) => (
-          <div class={`liquid-glass group overflow-hidden rounded-[2.5rem] border transition-all duration-500 bg-white ${deal.type === 'cash_glitch' ? 'border-red-300 hover:border-red-400' : 'border-tcf-ink/10 hover:border-tcf-aviation-blue/40'}`}>
-            <div class="px-8 pt-6 pb-0">
-              {deal.type === 'cash_glitch' ? (
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-50 border border-red-200 text-[9px] font-black uppercase tracking-widest text-tcf-danger">
-                  ⚡ Error Fare
-                </span>
-              ) : (
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-tcf-aviation-blue/10 border border-tcf-aviation-blue/20 text-[9px] font-black uppercase tracking-widest text-tcf-sky-deep">
-                  ✈ Point Deal
-                </span>
-              )}
-            </div>
-            <div class="p-8 pb-4 pt-4">
+        {DB_FEATURED_DEALS.map((deal: any) => (
+          <div class="liquid-glass group flex flex-col overflow-hidden rounded-[2.5rem] border transition-all duration-500 bg-white border-tcf-ink/10 hover:border-tcf-aviation-blue/40">
+            <div class="p-8 pb-4">
               <div class="flex justify-between items-start mb-8">
-                <div class={`p-4 rounded-2xl bg-tcf-cream group-hover:scale-110 transition-all duration-500 ${deal.type === 'cash_glitch' ? 'text-tcf-danger group-hover:bg-red-50' : 'text-tcf-ink group-hover:bg-tcf-aviation-blue/10'}`} set:html={deal.icon} />
+                <div class="p-4 rounded-2xl bg-tcf-cream text-tcf-sky-deep">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+                </div>
                 <div class="text-right">
                   <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-ink-muted mb-1">Origin</div>
                   <div class="text-xl font-black text-tcf-ink">{deal.origin}</div>
                 </div>
               </div>
-
-              <div class="mb-8">
+              <div class="mb-4">
                 <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-ink-muted mb-2">Destination</div>
-                <div class={`text-3xl font-black text-tcf-ink transition-colors ${deal.type === 'cash_glitch' ? 'group-hover:text-tcf-danger' : 'group-hover:text-tcf-sky-deep'}`}>{deal.dest}</div>
+                <div class="text-3xl font-black text-tcf-ink break-words">{deal.dest}</div>
               </div>
-
-              {deal.type !== 'cash_glitch' && deal.tags && (
-                <div class="flex flex-wrap gap-2 mb-8">
-                  {deal.tags.map((tag: string) => (
-                    <span class="px-3 py-1 rounded-full bg-tcf-cream text-[9px] font-black uppercase tracking-widest text-tcf-ink-muted border border-tcf-ink/10">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              )}
             </div>
-
             <div class="p-8 pt-0 mt-auto">
-              <div class="h-px w-full bg-tcf-ink/10 mb-8"></div>
-              {deal.type === 'cash_glitch' ? (
+              <div class="h-px w-full bg-tcf-ink/10 mb-6"></div>
+              <div class="flex items-end justify-between gap-4 mb-4">
                 <div>
-                  <div class="flex items-end justify-between mb-4">
-                    <div>
-                      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-danger mb-2">Deal Price</div>
-                      <div class="text-3xl font-black text-tcf-danger">{deal.glitch_price}</div>
-                    </div>
-                    <div class="text-right">
-                      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-ink-muted mb-2">Normal Price</div>
-                      <div class="text-lg font-bold text-tcf-ink-muted line-through decoration-red-300 decoration-2">{deal.normal_price}</div>
-                    </div>
-                  </div>
-                  <div class="pt-4 border-t border-tcf-ink/10">
-                    <span class="text-[10px] font-black uppercase tracking-widest text-tcf-danger/70">Usually gone within ~{deal.lifespan}</span>
-                  </div>
+                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-sky-deep mb-2">Deal Price</div>
+                  <div class="text-3xl font-black text-tcf-sky-deep">{deal.price}</div>
                 </div>
-              ) : (
-                <div>
-                  <div class="flex items-end justify-between">
-                    <div>
-                      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-sky-deep mb-2">Award Cost</div>
-                      <div class="flex items-baseline gap-2">
-                        <span class="text-3xl font-black text-tcf-ink">{deal.points}</span>
-                        <span class="text-xs font-bold text-tcf-ink-muted">pts</span>
-                      </div>
-                    </div>
-                    <div class="text-right">
-                      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-ink-muted mb-2">Cash equivalent</div>
-                      <div class="text-lg font-bold text-tcf-ink-muted line-through decoration-red-300 decoration-2">{deal.cash}</div>
-                    </div>
+                {deal.average && (
+                  <div class="text-right">
+                    <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-ink-muted mb-2">Google average</div>
+                    <div class="text-lg font-bold text-tcf-ink-muted">{deal.average}</div>
                   </div>
-                  <div class="mt-8 pt-8 border-t border-tcf-ink/10 flex items-center justify-between text-[10px] font-black uppercase tracking-widest text-tcf-ink-muted">
-                    <div class="flex items-center gap-2">
-                      <div class="w-1.5 h-1.5 rounded-full bg-tcf-success"></div>
-                      {deal.airline}
-                    </div>
-                    <span>{deal.alliance}</span>
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
+              <div class="pt-4 border-t border-tcf-ink/10 text-xs font-bold text-tcf-ink-muted">
+                {deal.percentBelow && <div class="text-tcf-ink mb-1">{deal.percentBelow}% below average</div>}
+                {deal.airline}{deal.found && ` · Found ${deal.found}`}
+              </div>
             </div>
           </div>
         ))}

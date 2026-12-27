@@ -13,3 +13,9 @@ export function approvalLink(id?: string) {
   return token ? '\n📝 **Email:** [Create Resend draft](https://texascheapflights.com/api/admin/email-draft?id=' +
     encodeURIComponent(id) + '&expires=' + expires + '&token=' + token + ')' : '';
 }
+
+export function weeklyApprovalUrl(asOf: number) {
+  const expires = Date.now() + 48 * 3600000;
+  return 'https://texascheapflights.com/api/admin/weekly-email?asOf=' + asOf + '&expires=' + expires +
+    '&token=' + approvalToken('weekly:' + asOf, expires);
+}

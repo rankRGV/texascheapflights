@@ -1,5 +1,6 @@
 ---
 import { supabase } from '../lib/supabase';
+import { AIRPORT_NAMES } from '../lib/regions';
 
 const token = Astro.url.searchParams.get('token');
 let subscriber = null;
@@ -21,12 +22,6 @@ if (token) {
 
 const VALID_AIRPORTS = ['MFE', 'HRL', 'BRO', 'LRD', 'CRP', 'SAT', 'AUS', 'IAH', 'HOU', 'DFW', 'DAL', 'ELP', 'LBB', 'AMA', 'MAF', 'GRK', 'TYR', 'GGG', 'ABI'];
 
-const AIRPORT_NAMES: Record<string, string> = {
-  MFE: 'McAllen', HRL: 'Harlingen', BRO: 'Brownsville', LRD: 'Laredo', CRP: 'Corpus Christi',
-  SAT: 'San Antonio', AUS: 'Austin', IAH: 'Houston (IAH)', HOU: 'Houston (Hobby)',
-  DFW: 'Dallas (DFW)', DAL: 'Dallas (Love)', ELP: 'El Paso', LBB: 'Lubbock',
-  AMA: 'Amarillo', MAF: 'Midland', GRK: 'Killeen', TYR: 'Tyler', GGG: 'Longview', ABI: 'Abilene'
-};
 ---
 
 <!DOCTYPE html>

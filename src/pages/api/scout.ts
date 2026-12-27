@@ -336,7 +336,7 @@ export const GET: APIRoute = async ({ request }) => {
         for (const flight of topDeals) {
             console.log(`🧠 Sending Scout Deal to Engine: ${flight.origin} -> ${flight.destination}`);
 
-            const title = `✈️ ${isTest ? '[TEST] ' : ''}SCOUT FIND: ${flight.origin} to ${flight.destination} for $${flight.price}`;
+            const title = `✈️ ${isTest ? '[TEST] ' : ''}SCOUT FIND: ${flight.origin} to ${flight.destination} for $${flight.price} (Google average $${Math.round(flight.average)})`;
 
             const content = `
                 The Regional Scout found a Flight Anomaly!
