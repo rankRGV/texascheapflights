@@ -58,8 +58,9 @@ test('a preview sends nothing and shows no addresses',async()=>{
   assert.equal((await run('GET',url.replace('asOf=','asOf=1'))).status,403);
   assert.equal((await run('POST',url,'no')).status,400); assert.equal(sentBatches.length,0);
 });
-test('no postal address means no send',async()=>{
-  reset(); process.env.MAILING_ADDRESS=''; assert.equal((await run('POST')).status,400); assert.equal(sentBatches.length,0); assert.equal(store.size,0);
+test('without a postal address the email still sends, with no empty footer line',async()=>{
+  reset(); process.env.MAILING_ADDRESS=''; assert.match(await (await run('GET')).text(),/Send to 4 subscribers/);
+  assert.equal((await run('POST')).status,200); assert.ok(sentBatches[0][0].every(e=>/Unsubscribe<\/a><\/td>/.test(e.html)));
 });
 test('two clicks send once, and people who left on Resend are excluded',async()=>{
   reset(); inResend=[{id:'1',email:'Gone@x.co',unsubscribed:true}];
@@ -111,9 +112,8 @@ test('one alert per person per week',async()=>{
   w.one={...rare,id:'r3'}; assert.equal((await alertRun('POST','r3')).status,400,'everyone was alerted this week');
   w.age=8*86400000; assert.equal((await alertRun('POST','r3')).status,200); assert.equal(sentBatches[2][0].length,3);
 });
-test('an alert is refused without an address, a valid link, a rare fare or a readable history',async()=>{
-  alertReset(); process.env.MAILING_ADDRESS=''; assert.equal((await alertRun('POST')).status,400);
-  assert.match(await (await alertRun('GET')).text(),/Sending is off/); process.env.MAILING_ADDRESS='1 Main St';
+test('an alert is refused without a valid link, a rare fare or a readable history',async()=>{
+  alertReset();
   assert.equal((await alertRun('POST','r1','no')).status,400);
   assert.equal((await alertPage.POST({request:new Request(alertPage.dealAlertUrl('r1').replace('id=r1','id=r9'),{method:'POST'})})).status,403);
   w.one=deal('x','DAL','Tampa',100); assert.equal((await alertRun('POST','x')).status,404);

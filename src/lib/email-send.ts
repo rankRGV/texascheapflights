@@ -7,8 +7,8 @@ export const pageHeaders = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no
 export const reply = (text: string, status: number) => new Response(text, { status, headers: pageHeaders });
 export const escapeHtml = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 export const emailClaims = () => supabase.storage.from('email-draft-claims');
+/** Shown in the footer when set. Eddie chose to launch without one on 2026-12-28. */
 export const mailingAddress = (): string => import.meta.env.MAILING_ADDRESS || process.env.MAILING_ADDRESS || '';
-export const NO_ADDRESS = '<p><b>Sending is off:</b> add MAILING_ADDRESS in Vercel first. US law requires a postal address in marketing email.</p>';
 const BATCH = 100;
 
 /** Active subscribers, minus anyone who unsubscribed on Resend's side. */

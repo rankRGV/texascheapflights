@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { Resend } from 'resend';
 import { approvalToken } from '../../../lib/email-approval';
-import { emailClaims, escapeHtml, mailableSubscribers, mailingAddress, NO_ADDRESS, pageHeaders, reply, sendOnce, sendStatus } from '../../../lib/email-send';
+import { emailClaims, escapeHtml, mailableSubscribers, mailingAddress, pageHeaders, reply, sendOnce, sendStatus } from '../../../lib/email-send';
 import { supabase } from '../../../lib/supabase';
 import { buildWeeklyEmail, pickWeeklyDeals, type WeeklyDeal, type WeeklyIssue } from '../../../lib/weekly-email';
 
@@ -56,7 +56,6 @@ const handle: APIRoute = async ({ request }) => {
       versions.set(id, { airports: new Set([subscriber.home_airport]), count: 1, html, subject });
     }
     const action = !messages.length ? '<p><b>No deals to send this week.</b></p>'
-      : !issue.mailingAddress ? NO_ADDRESS
       : `<form method="post"><button name="approve" value="send" style="font-size:18px;padding:12px 20px;">Send to ${messages.length} subscribers now</button></form>`;
     return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Weekly email</title>
       <body style="font-family:sans-serif;max-width:680px;margin:0 auto;padding:16px;"><h1>Weekly email${issue.relaunch ? ' (comeback issue)' : ''}</h1>
@@ -68,7 +67,6 @@ const handle: APIRoute = async ({ request }) => {
 
   if ((await request.formData().catch(() => null))?.get('approve') !== 'send') return reply('Confirmation required.', 400);
   if (!messages.length) return reply('No deals to send this week.', 400);
-  if (!issue.mailingAddress) return reply('MAILING_ADDRESS is not set, so nothing was sent.', 400);
 
   return sendOnce(resend, key, messages.map(({ subscriber, pick }) => buildWeeklyEmail(subscriber, pick, issue)));
 };

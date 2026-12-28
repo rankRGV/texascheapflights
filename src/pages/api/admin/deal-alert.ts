@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { createHash } from 'node:crypto';
 import { Resend } from 'resend';
 import { approvalToken } from '../../../lib/email-approval';
-import { emailClaims, escapeHtml, mailableSubscribers, mailingAddress, NO_ADDRESS, pageHeaders, reply, sendOnce, sendStatus } from '../../../lib/email-send';
+import { emailClaims, escapeHtml, mailableSubscribers, mailingAddress, pageHeaders, reply, sendOnce, sendStatus } from '../../../lib/email-send';
 import { rareReason } from '../../../lib/rare-deal';
 import { supabase } from '../../../lib/supabase';
 import { buildWeeklyEmail, pickWeeklyDeals, type WeeklyDeal, type WeeklyIssue } from '../../../lib/weekly-email';
@@ -65,7 +65,6 @@ const handle: APIRoute = async ({ request }) => {
   if (request.method === 'GET') {
     const people = `${messages.length} subscriber${messages.length === 1 ? '' : 's'}`;
     const action = !messages.length ? '<p><b>Nobody to alert.</b></p>'
-      : !issue.mailingAddress ? NO_ADDRESS
       : `<form method="post"><button name="approve" value="send" style="font-size:18px;padding:12px 20px;">Send alert to ${people} now</button></form>`;
     const mail = messages[0] && buildWeeklyEmail({ ...messages[0].subscriber, magical_token: 'preview' }, messages[0].pick, issue);
     const fare = /^https?:\/\//i.test(deal.booking_link || '') ? `<p><a href="${escapeHtml(deal.booking_link!)}" rel="noreferrer">Check the fare is still live</a> before you send.</p>` : '';
@@ -81,7 +80,6 @@ const handle: APIRoute = async ({ request }) => {
 
   if ((await request.formData().catch(() => null))?.get('approve') !== 'send') return reply('Confirmation required.', 400);
   if (!messages.length) return reply('Nobody to alert.', 400);
-  if (!issue.mailingAddress) return reply('MAILING_ADDRESS is not set, so nothing was sent.', 400);
   return sendOnce(resend, key, messages.map(({ subscriber, pick }) => buildWeeklyEmail(subscriber, pick, issue)),
     messages.map(({ subscriber }) => personId(subscriber.email)).join('\n'));
 };
