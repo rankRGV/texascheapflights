@@ -11,7 +11,8 @@ export interface WeeklySubscriber {
   email: string; home_airport: string; alert_scope?: string | null;
   max_price?: number | null; magical_token: string;
 }
-export interface WeeklyIssue { asOf: number; relaunch: boolean; mailingAddress: string }
+/** `alert` marks a same-day email about one rare deal instead of the weekly list. */
+export interface WeeklyIssue { asOf: number; relaunch: boolean; alert?: boolean; mailingAddress: string }
 export interface WeeklyPick { deals: WeeklyDeal[]; elsewhere: boolean }
 
 const DAY = 86400000;
@@ -63,18 +64,24 @@ export function buildWeeklyEmail(subscriber: WeeklySubscriber, pick: WeeklyPick,
   const home = subscriber.home_airport.toUpperCase();
   const city = AIRPORT_NAMES[home] || home;
   const [top, second] = pick.deals;
-  const subject = issue.relaunch
+  const topAverage = googleAverage(top);
+  const subject = issue.alert
+    ? `Rare deal: ${top.origin} to ${top.destination} for $${top.price}` + (topAverage ? ` (usually about $${topAverage})` : '')
+    : issue.relaunch
     ? `We went quiet. Here's what's new, plus ${top.origin} to ${top.destination} for $${top.price}`
     : `${top.origin} to ${top.destination} for $${top.price}` + (second ? `, ${second.destination} for $${second.price}` : '');
-  const heading = pick.elsewhere ? `Nothing near ${city} this week, so here are the best from the rest of Texas` : `This week's deals near ${city}`;
+  const heading = issue.alert ? `Rare deal: ${top.origin} to ${top.destination}`
+    : pick.elsewhere ? `Nothing near ${city} this week, so here are the best from the rest of Texas` : `This week's deals near ${city}`;
   const manage = SITE + '/manage-subscription?token=' + encodeURIComponent(subscriber.magical_token);
   const unsubscribe = unsubscribeUrl(subscriber.magical_token);
+  const why = (topAverage ? `This fare is ${Math.round(100 * (1 - top.price / topAverage))}% below Google's average for the trip` : 'This fare stood out')
+    + ", so we didn't wait for Thursday's email. Prices like this can disappear fast.";
   const intro = [
     'You signed up for cheap flights from Texas, and then we went quiet. Sorry about that.',
     "We've rebuilt how we find deals, and we think you'll like it:",
   ];
   const changes = [
-    'You get one email a week, not a flood of alerts.',
+    'You get one email a week, plus a quick alert when something rare pops up.',
     'It covers your airport and the ones near it. You can change that anytime.',
     'You can see what most trips usually cost and how much you save.',
     'A person reviews every email before it goes out.',
@@ -104,6 +111,7 @@ ${issue.relaunch ? intro.map((line) => `<p style="${p}">${escape(line)}</p>`).jo
     `<p style="${p}">Not for you anymore? No hard feelings. <a href="${unsubscribe}" style="color:#0369a1;">Unsubscribe here</a>.</p>` +
     `<p style="${p}">Eddie<br>Texas Cheap Flights</p>` : ''}
 <h1 style="margin:14px 0 6px;font-size:22px;line-height:1.3;color:#1b2a3d;">${escape(heading)}</h1>
+${issue.alert ? `<p style="${p}">${escape(why)}</p>` : ''}
 </td></tr>
 ${rows.map(({ deal, dates, link, versus, found }) => `<tr><td style="padding:16px 24px;border-top:1px solid #e2e8f0;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
@@ -122,7 +130,7 @@ ${rows.map(({ deal, dates, link, versus, found }) => `<tr><td style="padding:16p
 
   const text = [
     ...(issue.relaunch ? [...intro, ...changes.map((line) => '- ' + line), 'Not for you anymore? Unsubscribe: ' + unsubscribe, '', 'Eddie', 'Texas Cheap Flights', ''] : []),
-    heading, '',
+    heading, '', ...(issue.alert ? [why, ''] : []),
     ...rows.flatMap(({ deal, dates, link, versus, found }) => [
       `${deal.origin} to ${deal.destination}: $${deal.price} roundtrip`,
       `${deal.airline || 'Airline varies'}, ${dates}. Found ${found}.`, ...(versus ? [versus] : []), link, '']),

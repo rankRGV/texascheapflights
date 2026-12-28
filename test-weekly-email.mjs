@@ -78,6 +78,48 @@ test('a refusal can be retried, an unclear failure cannot',async()=>{
   reset(); fail={message:'quota',statusCode:429}; assert.equal((await run('POST')).status,502); assert.equal(store.size,0);
   fail='throw'; assert.equal((await run('POST')).status,502); fail=null; assert.equal((await run('POST')).status,409); assert.equal(sentBatches.length,0);
 });
+// Rare deal alerts use the same mocks, with one deal looked up by id.
+const rare={...deal('r1','DAL','Rome',190),raw_title:'SCOUT FIND: DAL to Rome for $190 (Google average $700)',travel_dates:null};
+const alertPage=await load("export * from './src/pages/api/admin/deal-alert';export * from './src/lib/email-approval';export * from './src/lib/rare-deal'",{
+  supabase:`export const supabase={storage:{from:()=>globalThis.w.files},from:t=>{const q=new Proxy({},{get:(_,k)=>k==='then'
+    ?f=>f({data:t==='deals'?globalThis.w.one:globalThis.w.subs(),error:null}):()=>q});return q}}`,
+  resend:'export class Resend{contacts={list:async()=>({data:{data:globalThis.w.contacts(),has_more:false},error:null})};batch={send:(...a)=>globalThis.w.send(...a)}}'});
+const alertRun=(method,id='r1',approve='send')=>alertPage[method]({request:new Request(alertPage.dealAlertUrl(id),{method,body:method==='POST'?new URLSearchParams({approve}):undefined})});
+const alertReset=()=>{reset();w.one=rare;w.age=0;
+  w.files.list=async f=>({data:[...store.keys()].filter(k=>k.startsWith(f+'/')).map(k=>({name:k.slice(f.length+1),created_at:new Date(Date.now()-w.age).toISOString()})),error:null});};
+
+test('rare means 70% under the real average, or a 9 when there is no average',()=>{
+  const r=(price,avg,score=8,pre='')=>alertPage.rareReason({price,score,raw_title:pre+`A to B for $${price}`+(avg?` (Google average $${avg})`:'')});
+  assert.equal(r(300,1000),'average'); assert.equal(r(301,1000),null); assert.equal(r(301,1000,10),null,'a high score cannot replace the price');
+  assert.equal(r(300,null,9),'score'); assert.equal(r(300,null,8),null); assert.equal(r(100,1000,10,'[TEST] '),null);
+  assert.equal(alertPage.rareReason({price:17,score:9,raw_title:'A to B for $117 (Google average $352)'}),null,'a misread price is not a deal');
+});
+test('an alert reaches only people near that airport within their price limit',async()=>{
+  alertReset(); dbSubs.push(sub('cheap@x.co','DFW',{max_price:100}),sub('all@x.co','ELP',{alert_scope:'statewide'}));
+  inResend=[{id:'1',email:'gone@x.co',unsubscribed:true}];
+  const html=await (await alertRun('GET')).text(); assert.equal(sentBatches.length,0); assert.equal(store.size,0);
+  assert.match(html,/Send alert to 2 subscribers/); assert.match(html,/comeback email has not gone out/); assert.ok(!html.includes('@x.co')&&!html.includes('tok-'));
+  assert.deepEqual((await Promise.all([alertRun('POST'),alertRun('POST')])).map(r=>r.status).sort(),[200,409]);
+  assert.equal(sentBatches.length,1); assert.deepEqual(sentBatches[0][0].map(e=>e.to),['dal@x.co','all@x.co']);
+  const mail=sentBatches[0][0][0]; assert.equal(mail.subject,'Rare deal: DAL to Rome for $190 (usually about $700)');
+  assert.match(mail.html,/73% below/); assert.ok(!mail.html.includes('went quiet')); assert.ok(![...store.values()].join().includes('@'));
+});
+test('one alert per person per week',async()=>{
+  alertReset(); assert.equal((await alertRun('POST')).status,200);
+  w.one={...rare,id:'r2'}; dbSubs.push(sub('new@x.co','DFW'));
+  assert.equal((await alertRun('POST','r2')).status,200); assert.deepEqual(sentBatches[1][0].map(e=>e.to),['new@x.co']);
+  w.one={...rare,id:'r3'}; assert.equal((await alertRun('POST','r3')).status,400,'everyone was alerted this week');
+  w.age=8*86400000; assert.equal((await alertRun('POST','r3')).status,200); assert.equal(sentBatches[2][0].length,3);
+});
+test('an alert is refused without an address, a valid link, a rare fare or a readable history',async()=>{
+  alertReset(); process.env.MAILING_ADDRESS=''; assert.equal((await alertRun('POST')).status,400);
+  assert.match(await (await alertRun('GET')).text(),/Sending is off/); process.env.MAILING_ADDRESS='1 Main St';
+  assert.equal((await alertRun('POST','r1','no')).status,400);
+  assert.equal((await alertPage.POST({request:new Request(alertPage.dealAlertUrl('r1').replace('id=r1','id=r9'),{method:'POST'})})).status,403);
+  w.one=deal('x','DAL','Tampa',100); assert.equal((await alertRun('POST','x')).status,404);
+  w.one=rare; w.files.list=async()=>({data:null,error:{}}); assert.equal((await alertRun('POST')).status,502);
+  assert.equal(sentBatches.length,0); assert.equal(store.size,0);
+});
 test('the cron only posts a link, and only with the secret',async()=>{
   const {GET}=await load("export * from './src/pages/api/weekly-email'",{}); const posts=[];
   globalThis.fetch=async(u,o)=>{posts.push(o.body);return new Response(null,{status:204})};

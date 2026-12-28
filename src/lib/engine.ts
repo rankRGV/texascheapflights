@@ -5,6 +5,8 @@ import { parseEmailToDeal, type ParsedDeal } from './gemini';
 import { supabase } from './supabase';
 import { normalizeAirlineName } from './airlines';
 import { publishDealToSocial } from './social-publisher';
+import { dealAlertUrl } from './email-approval';
+import { rareReason } from './rare-deal';
 import { findFatigueReason, parseTravelDateRange } from './deal-quality';
 
 export async function processDeal(title: string, content: string, source: string) {
@@ -74,7 +76,10 @@ export async function processDeal(title: string, content: string, source: string
     // Force the scout finds to succeed during test sweeps, or use normal scoring
     const isScoutTest = title.includes("[TEST]") && source === "Regional Scout";
 
-    if (dealData.totalScore >= 7 || isScoutTest) {
+    // A fare 70% under Google's average reaches Discord even if the AI scored it low.
+    const rare = rareReason({ price: dealData.price, score: dealData.totalScore, raw_title: title });
+
+    if (dealData.totalScore >= 7 || isScoutTest || rare) {
       if (isScoutTest) console.log(`   🚀 Bypassing Score Threshold for Test Scout Deal`);
       else console.log(`   🎉 HIGH SCORE - SENDING ALERTS...`);
 
@@ -87,6 +92,7 @@ export async function processDeal(title: string, content: string, source: string
       // 2. Trigger alerts with the internal ID and auto-post flag
       // Note: we are NOT auto-sending emails anymore per user request.
       const sent = await triggerAlerts(dealData, content, dealId, isAutoPost);
+      if (rare && dealId) await offerDealAlert(dealData, dealId, rare);
 
       return { success: sent, score: dealData.totalScore };
     } else {
@@ -329,6 +335,23 @@ async function triggerAlerts(dealData: ParsedDeal, rawContent?: string, dealId?:
   }
 }
 
+
+/** Posts the button for a same-day subscriber alert. Nothing is emailed until it is approved. */
+async function offerDealAlert(deal: ParsedDeal, dealId: string, reason: 'average' | 'score') {
+  const webhook = import.meta.env.DISCORD_WEBHOOK_URL || process.env.DISCORD_WEBHOOK_URL;
+  if (!webhook) return;
+  const why = reason === 'average' ? "It is 70% or more below Google's average." : 'It scored 9 or higher, but this source gives no average price, so check it first.';
+  try {
+    const response = await fetch(webhook, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: `🔥 **RARE DEAL: ${deal.originAirport} ➔ ${deal.destination} for $${deal.price}**\n${why}\nNothing goes out until you approve it. The link lasts 24 hours.\n[Preview and send alert](${dealAlertUrl(dealId)})` }),
+    });
+    if (!response.ok) throw new Error(`Discord ${response.status}`);
+  } catch (err) {
+    console.error('   ❌ Failed to offer the rare deal alert:', err);
+  }
+}
 
 export async function createApprovedDraft(dealData: {
   originAirport: string; destination: string; price: number; airline: string; explanation: string;

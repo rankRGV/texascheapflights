@@ -68,4 +68,13 @@ test('engine: null airline still hits the blocklist, and a Discord failure is re
   status=500; assert.equal((await m.processDeal('t','c','RSS: x')).success,false);
   block=[{type:'airline',value:'Spirit'},{type:'destination',value:'rome'}];
   assert.equal((await m.processDeal('t','c','RSS: x')).reason,'Blocklisted');
+
+  // A rare fare gets its own alert link even with a low score. Others do not.
+  block=[]; const posts=[];
+  globalThis.fetch=async(u,o)=>{posts.push(JSON.parse(o.body).content);return new Response(null,{status:204})};
+  const scout=(price,totalScore)=>{posts.length=0;globalThis.reply={...reply,price,totalScore};
+    return m.processDeal(`SCOUT FIND: DFW to Rome for $${price} (Google average $700)`,'c','Regional Scout')};
+  assert.equal((await scout(200,6)).success,true); assert.equal(posts.length,2); assert.match(posts[1],/RARE DEAL[^]*admin\/deal-alert\?id=1&/);
+  await scout(300,8); assert.equal(posts.length,1);
+  assert.equal((await scout(300,6)).reason,'Score too low');
 });

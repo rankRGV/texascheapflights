@@ -14,6 +14,13 @@ export function approvalLink(id?: string) {
     encodeURIComponent(id) + '&expires=' + expires + '&token=' + token + ')' : '';
 }
 
+/** Lasts one day: a rare fare older than that is not worth an alert. */
+export function dealAlertUrl(id: string) {
+  const expires = Date.now() + 24 * 3600000;
+  return 'https://texascheapflights.com/api/admin/deal-alert?id=' + encodeURIComponent(id) + '&expires=' + expires +
+    '&token=' + approvalToken('alert:' + id, expires);
+}
+
 export function weeklyApprovalUrl(asOf: number) {
   const expires = Date.now() + 48 * 3600000;
   return 'https://texascheapflights.com/api/admin/weekly-email?asOf=' + asOf + '&expires=' + expires +

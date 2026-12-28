@@ -87,7 +87,7 @@ const HOW_IT_WORKS = [
     step: '02',
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-zap"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
     title: 'We catch the deal',
-    desc: 'We track error fares (pricing mistakes that slash a fare for a few hours) and point deals (miles that go further from Texas than the price chart suggests). The best ones go in your weekly email.'
+    desc: 'We track error fares (pricing mistakes that slash a fare for a few hours) and point deals (miles that go further from Texas than the price chart suggests). The best ones go in your weekly email, and rare ones get a same-day alert.'
   },
   {
     step: '03',
@@ -258,7 +258,7 @@ const proofLine = subscriberCount !== null && archivedAlertCount !== null
             "name": "What is an 'Error Fare'?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "An error fare is when an airline's pricing system makes a mistake, sometimes selling international tickets for 50-90% off. These windows usually close within hours, which is why we send alerts immediately."
+              "text": "An error fare is when an airline's pricing system makes a mistake, sometimes selling international tickets for 50-90% off. These windows usually close within hours, which is why we send a same-day alert when we spot a rare one."
             }
           }
         ]
@@ -370,7 +370,7 @@ const proofLine = subscriberCount !== null && archivedAlertCount !== null
               <span>Founding list is open</span>
             </div>
             <p class="text-center text-[11px] text-tcf-ink-muted font-body leading-relaxed">
-              One email a week with deals near your airport · Unsubscribe anytime
+              One email a week, plus an alert when something rare pops up · Unsubscribe anytime
             </p>
           </form>
 
