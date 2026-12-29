@@ -20,6 +20,24 @@
         ],
         "createdAt": "2026-12-29T17:03:51.354Z",
         "reason": "Email apps often ignore custom fonts; DESIGN.md says emails use plain Arial or Helvetica"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "helvetica",
+        "files": [
+          "src/lib/weekly-email.ts"
+        ],
+        "createdAt": "2026-12-29T18:13:07.076Z",
+        "reason": "Email apps often ignore custom fonts; DESIGN.md says emails use plain Arial or Helvetica"
+      },
+      {
+        "rule": "overused-font",
+        "value": "helvetica",
+        "files": [
+          "src/lib/weekly-email.ts"
+        ],
+        "createdAt": "2026-12-29T18:13:07.168Z",
+        "reason": "Email apps often ignore custom fonts; DESIGN.md says emails use plain Arial or Helvetica"
       }
     ]
   }

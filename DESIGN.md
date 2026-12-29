@@ -15,6 +15,7 @@ colors:
   soft-ink: "#4a5a6c"
   cream: "#f6efe1"
   paper: "#fffdf7"
+  email-divider: "#dcd8cf"
 typography:
   hero:
     fontFamily: "Satoshi, sans-serif"
@@ -243,7 +244,10 @@ The homepage Texas is built from real fares. Tapping a tile opens that fare and 
 Two bars: Google's average in navy, what we found in pale gold, with lengths true to the numbers. Use it only with a real Google average.
 
 ### Emails
-Cream background, paper card, navy text, gold button. Plain Arial or Helvetica, because many email apps ignore custom fonts. The weekly email still has the old near black header and needs to be matched to this.
+Cream background, paper card, navy text, gold button. Plain Arial or Helvetica, because many email apps ignore custom fonts.
+- **Lead fare:** one blue panel (#0369a1) with the trip, the price in Gold Light and the only gold button. A fare over $350 never leads when there is a cheaper one.
+- **Other fares:** rows split by a thin line (#dcd8cf), with a plain "Check price" link.
+- **Sizes are fixed, not fluid:** lead price 68px, heading 32px, lead trip 25px, small heading 23px, row price 30px, row trip 18px, text 17px, details 15 to 16px, footer 14px.
 
 ## Do's and Don'ts
 

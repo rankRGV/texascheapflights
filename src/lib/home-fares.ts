@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 import { normalizeAirlineName } from './airlines';
 import { googleAverage } from './deal-showcase';
 import { parseTravelDateRange } from './deal-quality';
-import { pickWeeklyDeals, type WeeklyDeal } from './weekly-email';
+import { cityOf, LEAD_PRICE, pickWeeklyDeals, type WeeklyDeal } from './weekly-email';
 
 /** Name, latitude, longitude. The homepage map places each airport from these. */
 export const PORTS: Record<string, [string, number, number]> = {
@@ -16,7 +16,7 @@ export const PORTS: Record<string, [string, number, number]> = {
 };
 
 const DAY = 86400000;
-const MAX_PRICE = 350; // Long-haul fares can be good deals, but they read wrong under "cheap flights".
+const MAX_PRICE = LEAD_PRICE; // Long-haul fares can be good deals, but they read wrong under "cheap flights".
 const PER_AIRPORT = 20;
 
 /** From, to, price, airline, day found, travel dates ("" when they varied). */
@@ -33,7 +33,6 @@ export interface HomeFares {
 }
 
 const centralDay = (value: string) => new Date(value).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
-const cityOf = (destination: string) => (destination === 'Washington, D.C.' ? destination : destination.split(',')[0].trim());
 const shortDay = (value: string) => new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 const travelDays = (value?: string | null) => {

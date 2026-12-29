@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-29T17:03:23+00:00",
+  "generatedAt": "2026-12-29T18:18:17+00:00",
   "title": "Design System: Texas Cheap Flights",
   "extensions": {
     "colorMeta": {
@@ -197,6 +197,21 @@
           "#ffdb71",
           "#ffeaab",
           "#fcf7e9"
+        ]
+      },
+      "email-divider": {
+        "role": "neutral",
+        "displayName": "Email Divider",
+        "canonical": "#dcd8cf",
+        "tonalRamp": [
+          "#2b2822",
+          "#4e4739",
+          "#706651",
+          "#91856a",
+          "#aba18b",
+          "#c3bcad",
+          "#dcd8cf",
+          "#f4f3f1"
         ]
       }
     },
@@ -430,6 +445,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "50014cf31d6e845d0f2076b8b9531e36c2da2b5031bb4a4e7647a0d01f726b8d"
+    "digest": "4b887f309d32f7d67401b269d31246e212e45e6465992e60b45589ef12dc0ee7"
   }
 }
