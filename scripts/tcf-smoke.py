@@ -35,8 +35,7 @@ def main():
 
         page.goto(BASE_URL + "/", wait_until="networkidle")
         assert page.locator('form[data-tcf-form="homepage_waitlist"]').count() == 1
-        assert page.locator('[data-tcf-event="cta_clicked"]').count() >= 1
-        assert "Active email subscribers" in page.text_content("body")
+        assert page.locator('form[data-tcf-form="homepage_close"]').count() == 1
         browser.close()
 
 
@@ -68,8 +67,7 @@ def run_http_fallback():
     with urlopen(BASE_URL + "/", timeout=20) as response:
         body = response.read().decode("utf-8")
     assert 'data-tcf-form="homepage_waitlist"' in body
-    assert 'data-tcf-event="cta_clicked"' in body
-    assert "Active email subscribers" in body
+    assert 'data-tcf-form="homepage_close"' in body
 
 
 if __name__ == "__main__":

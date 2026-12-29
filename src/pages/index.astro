@@ -1,1037 +1,190 @@
 ---
-import '../styles/global.css';
-import GlobalNav from '../components/GlobalNav.astro';
-import GlobalFooter from '../components/GlobalFooter.astro';
-import { supabase } from '../lib/supabase';
-import { curateShowcaseDeals, mapDealToShowcaseCard } from '../lib/deal-showcase';
+import '../styles/home.css';
+import Analytics from '../components/Analytics.astro';
+import { loadHomeFares, PORTS } from '../lib/home-fares';
+import { coveredNames } from '../lib/regions';
 
-// Fetch recent deals from Supabase for the live ticker
-let RECENT_TICKER: { id: string; text: string; type: string }[] = [];
-try {
-  const { data: dbDeals } = await supabase
-    .from('deals')
-    .select('id, origin, destination, price, airline, sent_at, created_at, deal_type, score')
-    .not('sent_at', 'is', null)
-    .gte('score', 7)
-    .order('sent_at', { ascending: false })
-    .limit(40);
+const { ok, map, emails, proof } = await loadHomeFares();
+// Fares change a few times a day, so visitors can share a copy for ten minutes.
+Astro.response.headers.set('Cache-Control', ok ? 'public, max-age=0, s-maxage=600, stale-while-revalidate=3600' : 'no-store');
 
-  if (dbDeals && dbDeals.length > 0) {
-    RECENT_TICKER = curateShowcaseDeals(dbDeals, { limit: 10, maxPerAirline: 2, maxPerOrigin: 2 }).map(d => {
-      const dealDate = d.sent_at || d.created_at;
-      const daysAgo = Math.floor((Date.now() - new Date(dealDate).getTime()) / (1000 * 60 * 60 * 24));
-      const age = daysAgo === 0 ? 'Today' : daysAgo === 1 ? '1d ago' : `${daysAgo}d ago`;
-      const type = (d.deal_type === 'error_fare' || d.score >= 9) ? 'glitch' : 'sweetspot';
-      const priceText = d.price ? `$${d.price}` : 'Points Deal';
-      return { id: d.id, text: `${d.origin} to ${d.destination}: ${priceText} (${age})`, type };
-    });
-  }
-} catch (_) {}
+const airports = Object.entries(PORTS).map(([code, [name]]) => ({ code, name }));
+// The example email opens on the airport with the most to show this week, its own fares first.
+const fullness = (code: string) => (emails[code]?.length ?? 0) * 10 + (emails[code] ?? []).filter((x) => x.o === code).length;
+const example = Object.keys(emails).reduce((a, b) => (fullness(b) > fullness(a) ? b : a), 'MFE');
+const short = (code: string) => PORTS[code][0].split(/ [(/]/)[0];
+const day = (date: string) => new Date(date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const oldest = map.reduce((min, x) => (x.f < min ? x.f : min), map[0]?.f ?? '');
+const since = oldest ? new Date(oldest + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', year: oldest.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' }) : '';
+// "<" is escaped so a stored fare can never close the script tag.
+const covers = Object.fromEntries(Object.keys(PORTS).map((code) => [code, coveredNames(code)]));
+const pageData = JSON.stringify({ ports: PORTS, fares: map, emails, covers }).replace(/</g, '\\u003c');
 
-// Fallback: use hardcoded examples if no real data in DB yet
-const TICKER_ITEMS = RECENT_TICKER.length > 0 ? RECENT_TICKER : [
-  { text: "MFE to Orlando: $95 (Found 2h ago)", type: "glitch" },
-  { text: "SAT to Denver: $148 (Found 14h ago)", type: "sweetspot" },
-  { text: "CRP to Grand Canyon: $160 (Found 1d ago)", type: "glitch" },
-  { text: "AUS to Tokyo: 70k Pts (Found 2d ago)", type: "sweetspot" },
-  { text: "HRL to Cancun: $290 (Found 3d ago)", type: "glitch" },
-  { text: "DFW to London: $450 (Found 4d ago)", type: "sweetspot" },
-  { text: "LRD to Vegas: $118 (Found 1w ago)", type: "glitch" },
+const FAQ = [
+  { q: 'Is it really free?', a: 'Yes. You pay nothing. We may earn a commission if you book or sign up for something through some of our links.' },
+  { q: 'Are these real prices?', a: 'Yes, they were live when we found them. Fares can change within hours, so a price here may already be gone. Check the final price and the bag fees before you book.' },
+  { q: 'My airport is small. Will I get anything?', a: 'Some weeks you will, some weeks you won’t. We include any airports within about a three hour drive of yours, and if nothing good turns up, we skip that week’s email.' },
+  { q: 'Do you send points deals?', a: 'Not yet. Everything we send right now is a regular cash fare. We plan to add points deals later.' },
+  { q: 'Do I book with you?', a: 'No. We point you to the fare and you book it yourself. We never see your card.' },
+  { q: 'What is an error fare?', a: 'It’s a ticket an airline priced too low by mistake. They’re rare and can disappear within hours. The airline can also cancel one and refund you, so wait for your ticket before you book a hotel.' },
+  { q: 'How do I stop the emails?', a: 'Click unsubscribe at the bottom of any email. You can also change your airport there.' },
 ];
-
-const TX_AIRPORTS = [
-  { code: 'MFE', city: 'McAllen' },
-  { code: 'HRL', city: 'Harlingen' },
-  { code: 'BRO', city: 'Brownsville' },
-  { code: 'LRD', city: 'Laredo' },
-  { code: 'CRP', city: 'Corpus Christi' },
-  { code: 'MAF', city: 'Midland / Odessa' },
-  { code: 'SAT', city: 'San Antonio' },
-  { code: 'AUS', city: 'Austin' },
-  { code: 'IAH', city: 'Houston (Bush)' },
-  { code: 'HOU', city: 'Houston (Hobby)' },
-  { code: 'DFW', city: 'Dallas / Fort Worth' },
-  { code: 'DAL', city: 'Dallas (Love Field)' },
-  { code: 'ELP', city: 'El Paso' },
-  { code: 'LBB', city: 'Lubbock' },
-  { code: 'AMA', city: 'Amarillo' },
-  { code: 'GRK', city: 'Killeen' },
-  { code: 'TYR', city: 'Tyler' },
-  { code: 'GGG', city: 'Longview' },
-  { code: 'ABI', city: 'Abilene' },
-];
-
-const PAIN_QUOTES = [
-  {
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-frown"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/></svg>`,
-    text: '"I have 60,000 Chase points and zero idea what they\'re worth."'
-  },
-  {
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-alert-circle"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>`,
-    text: '"Every time I search from Laredo, flights are $800. There has to be a better way."'
-  },
-  {
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-zap"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
-    text: '"I saw a $290 roundtrip to Cancun from Harlingen. By the time I found it, it was $1,100. I had no idea those windows existed."'
-  },
-];
-
-const HOW_IT_WORKS = [
-  {
-    step: '01',
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-map-pin"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`,
-    title: 'Pick your Texas airport',
-    desc: 'From MFE to DFW, we watch for pricing mistakes and typos specific to your airport — not generic deals built for JFK flyers.'
-  },
-  {
-    step: '02',
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-zap"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
-    title: 'We catch the deal',
-    desc: 'We track error fares (pricing mistakes that slash a fare for a few hours) and point deals (miles that go further from Texas than the price chart suggests). The best ones go in your weekly email, and rare ones get a same-day alert.'
-  },
-  {
-    step: '03',
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shield-check"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>`,
-    title: 'We double-check it, then you move fast.',
-    desc: 'Error fares can close within hours, but every alert is reviewed by a person before it reaches the list. You get the route, the price, and the booking link in one place.'
-  },
-];
-
-const HEDGING_TRIPS = [
-  { route: 'MFE → DFW → London', status: 'Locked in ✅', color: 'var(--tcf-success)' },
-  { route: 'AUS → Tokyo via ANA', status: 'Backup found ⚡', color: 'var(--tcf-caution)' },
-  { route: 'DFW → Cancun award', status: 'Refundable 🛡️', color: 'var(--tcf-success)' },
-];
-
-const AIRPORTS = [
-  { code: 'MFE', city: 'McAllen', hot: true },
-  { code: 'HRL', city: 'Harlingen', hot: true },
-  { code: 'BRO', city: 'Brownsville', hot: true },
-  { code: 'LRD', city: 'Laredo', hot: true },
-  { code: 'CRP', city: 'Corpus Christi', hot: true },
-  { code: 'MAF', city: 'Midland', hot: false },
-  { code: 'SAT', city: 'San Antonio', hot: false },
-  { code: 'AUS', city: 'Austin', hot: false },
-  { code: 'IAH', city: 'Houston', hot: false },
-  { code: 'HOU', city: 'Houston', hot: false },
-  { code: 'DFW', city: 'Dallas', hot: false },
-  { code: 'DAL', city: 'Dallas', hot: false },
-  { code: 'ELP', city: 'El Paso', hot: false },
-  { code: 'LBB', city: 'Lubbock', hot: false },
-  { code: 'AMA', city: 'Amarillo', hot: false },
-  { code: 'GRK', city: 'Killeen', hot: false },
-  { code: 'TYR', city: 'Tyler', hot: false },
-  { code: 'GGG', city: 'Longview', hot: false },
-  { code: 'ABI', city: 'Abilene', hot: false },
-];
-
-const ETHICS = [
-  {
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shield"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>`,
-    text: 'Never push you into debt'
-  },
-  {
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clipboard-list"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>`,
-    text: 'We earn via affiliates only'
-  },
-  {
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check-circle"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.5 9 11.5"/></svg>`,
-    text: 'We double-check before you redeem'
-  },
-  {
-    icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-target"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>`,
-    text: 'Your airport. Your plan.'
-  },
-];
-
-let DB_FEATURED_DEALS: any[] = [];
-try {
-  const { data: featuredData } = await supabase
-    .from('deals')
-    .select('id, origin, destination, price, airline, deal_type, score, raw_title, sent_at')
-    .not('sent_at', 'is', null)
-    .gte('score', 7)
-    .order('sent_at', { ascending: false })
-    .limit(40);
-
-  if (featuredData && featuredData.length > 0) {
-    DB_FEATURED_DEALS = curateShowcaseDeals(featuredData, { limit: 4, maxPerAirline: 1, maxPerOrigin: 1 }).map(mapDealToShowcaseCard);
-  }
-} catch (_) {}
-
-let subscriberCount: number | null = null;
-let archivedAlertCount: number | null = null;
-try {
-  const [subscriberRes, dealRes] = await Promise.all([
-    supabase
-      .from('subscribers')
-      .select('*', { count: 'exact', head: true })
-      .eq('active', true),
-    supabase
-      .from('deals')
-      .select('*', { count: 'exact', head: true })
-      .not('sent_at', 'is', null)
-      .gte('score', 7),
-  ]);
-  subscriberCount = subscriberRes.count ?? null;
-  archivedAlertCount = dealRes.count ?? null;
-} catch (_) {}
-
-const proofLine = subscriberCount !== null && archivedAlertCount !== null
-  ? `${subscriberCount} founding subscribers · ${archivedAlertCount} archived alerts`
-  : 'Founding subscriber list · Public deal archive';
-
-// (Ticker data is now fetched live from Supabase above — see TICKER_ITEMS)
+const title = 'Texas Cheap Flights: Fare Alerts From 19 Texas Airports';
+const description = 'Cheap flights from Texas, sent to your inbox. We watch 19 airports from McAllen to Amarillo and email you the good fares. It’s free.';
+const SITE = 'https://texascheapflights.com';
+const schema = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'Organization', '@id': `${SITE}/#organization`, name: 'Texas Cheap Flights', url: SITE, logo: { '@type': 'ImageObject', url: `${SITE}/logo-light.png` }, description: 'Fare alerts for people who fly from Texas airports.' },
+    { '@type': 'WebSite', '@id': `${SITE}/#website`, url: SITE, name: 'Texas Cheap Flights', publisher: { '@id': `${SITE}/#organization` } },
+    { '@type': 'FAQPage', '@id': `${SITE}/#faq`, mainEntity: FAQ.map(({ q, a }) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+  ],
+}).replace(/</g, '\\u003c');
 ---
 
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#fffdf7" />
-  <title>Texas Cheap Flights — Error Fares & Award Deal Alerts</title>
-  <meta name="description" content="Flight deal alerts for Texas travelers. We watch for error fares and point deals from 19 Texas airports, then alert you before the window closes." />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <meta name="theme-color" content="#07507f" />
+  <link rel="canonical" href={`${SITE}/`} />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="https://texascheapflights.com/og-image.png" />
+  <meta property="og:url" content={`${SITE}/`} />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:image" content={`${SITE}/og-image.png`} />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Texas Cheap Flights — Error Fares & Award Deal Alerts" />
-  <meta name="twitter:description" content="We watch for error fares and point deals from 19 Texas airports. Get the alert before the window closes." />
-  <meta name="twitter:image" content="https://texascheapflights.com/og-image.png" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✈️</text></svg>" />
-  <link rel="canonical" href="https://texascheapflights.com/" />
-
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Organization",
-        "@id": "https://texascheapflights.com/#organization",
-        "name": "Texas Cheap Flights",
-        "url": "https://texascheapflights.com",
-        "logo": {
-          "@type": "ImageObject",
-          "url": "https://texascheapflights.com/logo-light.png"
-        },
-        "description": "Flight deal alerts for Texas travelers. Watches for error fares and award sweet spots departing from Texas airports."
-      },
-      {
-        "@type": "WebSite",
-        "@id": "https://texascheapflights.com/#website",
-        "url": "https://texascheapflights.com",
-        "name": "Texas Cheap Flights",
-        "publisher": {
-          "@id": "https://texascheapflights.com/#organization"
-        },
-        "potentialAction": {
-          "@type": "SearchAction",
-          "target": {
-            "@type": "EntryPoint",
-            "urlTemplate": "https://texascheapflights.com/past-deals?q={search_term_string}"
-          },
-          "query-input": "required name=search_term_string"
-        }
-      },
-      {
-        "@type": "FAQPage",
-        "@id": "https://texascheapflights.com/#faq",
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "How is this different from Scott's Cheap Flights or Going?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Generic deal sites focus on huge hubs like JFK or LAX. We are built specifically for Texas. We track regional feeders like McAllen, Laredo, and Harlingen, and we include award sweet spots (points) which most other sites ignore."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Do I need to live in a major city like Dallas or Houston?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "No. In fact, we built this because regional Texas airports are often overlooked. We monitor 19 Texas airports including MFE, LRD, BRO, CRP, and ELP."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "What is an 'Error Fare'?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "An error fare is when an airline's pricing system makes a mistake, sometimes selling international tickets for 50-90% off. These windows usually close within hours, which is why we send a same-day alert when we spot a rare one."
-            }
-          }
-        ]
-      }
-    ]
-  }
-  </script>
-  <!-- Fonts (async — non-blocking) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preconnect" href="https://api.fontshare.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@900,700,500,300,400&display=swap" media="print" onload="this.media='all'">
-  <noscript>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap">
-    <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@900,700,500,300,400&display=swap">
-  </noscript>
+  <link rel="icon" href="/favicon.png" />
+  <link rel="preload" href="/fonts/satoshi.woff2" as="font" type="font/woff2" crossorigin />
+  <script type="application/ld+json" is:inline set:html={schema} />
+  <noscript><style is:inline>.tx path{fill:var(--gold)!important}.note{visibility:hidden}</style></noscript>
 </head>
+<body>
+<Analytics />
+<a class="skip" href="#airport">Skip to signup</a>
 
-<body class="font-body scroll-smooth selection:bg-tcf-gold/30 selection:text-tcf-ink">
-
-  <GlobalNav activePage="home" />
-
-  <main>
-
-  <!-- ═══════════════════════════ HERO ═══════════════════════════ -->
-  <section class="hero-gradient relative min-h-screen flex flex-col items-center justify-center px-6 pt-32 pb-20 overflow-hidden text-center">
-    <div class="starfield"></div>
-
-    <!-- Ambient warmth -->
-    <div class="absolute top-1/4 -right-20 w-[500px] h-[500px] bg-tcf-aviation-blue/10 blur-[150px] rounded-full"></div>
-    <div class="absolute bottom-1/4 -left-20 w-[500px] h-[500px] bg-tcf-gold/10 blur-[150px] rounded-full"></div>
-
-    <div class="z-content max-w-5xl mx-auto w-full flex flex-col items-center">
-
-      <!-- Badge -->
-      <div class="anim-fade-up delay-1 inline-flex items-center gap-3 badge-gold mb-10 backdrop-blur-sm">
-        <span class="flex h-2 w-2 relative">
-          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tcf-gold-deep opacity-75"></span>
-          <span class="relative inline-flex rounded-full h-2 w-2 bg-tcf-gold-deep"></span>
-        </span>
-        Live scanning Dallas, Houston, and 17 more Texas airports
-      </div>
-
-      <!-- Hero headline -->
-      <h1 class="anim-fade-up delay-2 mb-8 text-tcf-ink w-full max-w-4xl" style="font-size: clamp(2.5rem, 8vw, 5.5rem);">
-        Airlines make pricing mistakes.<br/>
-        We make sure Texas <span class="text-gold">hears about it first.</span>
-      </h1>
-
-      <!-- Subheadline -->
-      <p class="anim-fade-up delay-3 max-w-2xl text-xl mb-12 text-tcf-ink-muted leading-relaxed font-body">
-        We watch for two kinds of deals: <span class="text-tcf-ink font-semibold">error fares</span>, where a pricing mistake slashes a fare for a few hours, and <span class="text-tcf-ink font-semibold">point deals</span>, where your miles go further than usual from a Texas airport. Every alert is checked by a person before it reaches you.
-      </p>
-
-      <div class="anim-fade-up delay-3 mb-10 grid w-full max-w-3xl grid-cols-1 gap-3 text-left sm:grid-cols-3">
-        <div class="rounded-2xl border border-tcf-ink/10 bg-white/60 px-5 py-4 backdrop-blur-sm">
-          <p class="text-2xl font-black text-tcf-ink">19</p>
-          <p class="mt-1 text-[11px] font-black uppercase tracking-[0.18em] text-tcf-ink-muted">Texas airports watched</p>
-        </div>
-        <div class="rounded-2xl border border-tcf-gold/25 bg-tcf-gold/[0.08] px-5 py-4 backdrop-blur-sm">
-          <p class="text-2xl font-black text-tcf-gold-deep">{archivedAlertCount ?? '—'}</p>
-          <p class="mt-1 text-[11px] font-black uppercase tracking-[0.18em] text-tcf-ink-muted">Verified alerts archived</p>
-        </div>
-        <div class="rounded-2xl border border-tcf-aviation-blue/25 bg-tcf-aviation-blue/[0.08] px-5 py-4 backdrop-blur-sm">
-          <p class="text-2xl font-black text-tcf-sky-deep">{subscriberCount ?? '—'}</p>
-          <p class="mt-1 text-[11px] font-black uppercase tracking-[0.18em] text-tcf-ink-muted">Active email subscribers</p>
-        </div>
-      </div>
-
-      <!-- WAITLIST FORM -->
-      <div class="anim-fade-up delay-4 w-full max-w-lg scroll-mt-32" id="waitlist">
-        <div class="liquid-glass p-8 md:p-10 rounded-[2.5rem] shadow-xl relative">
-          <div class="absolute -top-10 -left-10 w-20 h-20 bg-tcf-aviation-blue/15 blur-2xl rounded-full"></div>
-
-          <form id="waitlist-form" data-tcf-form="homepage_waitlist" class="flex flex-col gap-6 relative">
-            <div class="flex flex-col gap-2.5 text-left">
-              <label for="airport" class="text-tcf-ink-muted text-xs font-bold uppercase tracking-widest pl-1">Home Airport</label>
-              <select id="airport" name="airport" required class="input appearance-none bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2352616f%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20class%3D%22lucide%20lucide-chevron-down%22%3E%3Cpath%20d%3D%22m6%209%206%206%206-6%22%2F%3E%3C%2Fsvg%3E')] bg-[length:1.25em] bg-[right_1.25rem_center] bg-no-repeat">
-                <option value="" disabled selected>Select your departure airport...</option>
-                {TX_AIRPORTS.map(a => (
-                  <option value={a.code}>{a.city} ({a.code})</option>
-                ))}
-              </select>
-            </div>
-
-            <div class="flex flex-col gap-2.5 text-left">
-              <label for="email" class="text-tcf-ink-muted text-xs font-bold uppercase tracking-widest pl-1">Email Address</label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                required
-                placeholder="you@adventure.com"
-                class="input"
-              />
-            </div>
-
-            <button type="submit" id="submit-btn" data-tcf-event="cta_clicked" data-tcf-location="homepage_waitlist" class="btn-primary w-full mt-2 text-lg">
-              Alert Me When Deals Drop
-            </button>
-
-            <div class="flex items-center justify-center gap-4 text-xs text-tcf-ink-muted">
-              <div class="flex items-center gap-1.5">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-tcf-success"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
-                Secure & Private
-              </div>
-              <div class="w-1 h-1 rounded-full bg-tcf-ink/20"></div>
-              <span>Founding list is open</span>
-            </div>
-            <p class="text-center text-[11px] text-tcf-ink-muted font-body leading-relaxed">
-              One email a week, plus an alert when something rare pops up · Unsubscribe anytime
-            </p>
-          </form>
-
-          <!-- Success state -->
-          <div id="success-state" class="hidden text-center py-6">
-            <div class="w-20 h-20 bg-tcf-success/10 rounded-full flex items-center justify-center mx-auto mb-6 border border-tcf-success/20">
-              <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check"><path d="M20 6 9 17l-5-5"/></svg>
-            </div>
-            <h3 class="text-3xl font-black text-tcf-ink mb-3">You're in.</h3>
-            <p class="text-tcf-ink-muted mb-8 max-w-sm mx-auto leading-relaxed">We're now watching for error fares and point deals from your airport. When one shows up, you'll be the first to know.</p>
-
-            <div class="p-6 rounded-3xl bg-tcf-aviation-blue/5 border border-tcf-aviation-blue/20 text-left">
-              <p class="font-black text-tcf-sky-deep mb-2 uppercase tracking-widest text-[10px]">🚀 Skip the Line</p>
-              <p class="text-sm text-tcf-ink-muted mb-5 leading-relaxed">
-                Refer 3 Texas friends and get early access to our full regional deals list.
-              </p>
-              <div class="flex gap-2">
-                <input id="referral-link" readonly value="txflights.co/ref/TEXAS" class="input flex-1 text-sm bg-tcf-surface h-10 px-4" />
-                <button id="copy-btn" class="btn-primary h-10 px-6 py-0 text-sm">Copy</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Social Proof -->
-        <div class="mt-8 flex flex-col items-center justify-center gap-4 text-sm text-tcf-ink-muted w-full font-bold">
-          <div class="flex items-center gap-4 px-5 py-2.5 rounded-full border border-tcf-ink/10 bg-white/50 backdrop-blur-sm">
-            <div class="flex -space-x-3">
-              {[1,2,3,4].map(() => (
-                <div class="w-8 h-8 rounded-full border-2 border-tcf-paper bg-tcf-cream flex items-center justify-center text-[10px] liquid-glass">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="var(--tcf-gold-deep)" stroke="var(--tcf-gold-deep)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                </div>
-              ))}
-            </div>
-            <p class="m-0 text-tcf-ink-muted"><span class="text-tcf-ink">{proofLine}</span></p>
-          </div>
-        </div>
-      </div>
+<main>
+<section class="first" id="waitlist">
+  <header>
+    <a class="logo" href="/"><img src="/logo.svg" alt="Texas Cheap Flights" width="1280" height="400" /></a>
+    <nav aria-label="Main"><a href="/past-deals">Past fares</a><a href="/guides">Airport guides</a><a href="/blog">Blog</a></nav>
+  </header>
+  <div class="words">
+    <div class="ask">
+      <h1>Texas is full of cheap flights.</h1>
+      <p class="lead">We watch 19 Texas airports and email you the good fares. It’s free.</p>
     </div>
-  </section>
-
-  <!-- ═══════════════════════════ LIVE TICKER (FOMO) ═══════════════════════════ -->
-  <div class="w-full bg-tcf-gold-deep text-white py-3 overflow-hidden flex border-y border-tcf-gold-deep/50 relative z-20 group">
-    <div class="absolute left-0 top-0 bottom-0 w-24 bg-gradient-to-r from-tcf-gold-deep to-transparent z-10 pointer-events-none"></div>
-    <div class="absolute right-0 top-0 bottom-0 w-24 bg-gradient-to-l from-tcf-gold-deep to-transparent z-10 pointer-events-none"></div>
-
-    <!-- Unified seamless scrolling track -->
-    <div class="flex whitespace-nowrap animate-marquee items-center font-black text-xs md:text-sm uppercase tracking-[0.2em] w-max group-hover:[animation-play-state:paused]">
-      {TICKER_ITEMS.map(item => (
-        <a href={item.id ? `/deal/${item.id}` : '#'} class="mx-12 flex items-center gap-3 no-underline text-inherit hover:text-tcf-navy-deep transition-colors">
-          {item.type === 'glitch' ? (
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fecaca" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-          ) : (
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22h20"/><path d="M6.36 17.4 4 17l-2-4 1.1-.55L5.05 15l4.44.75L10.5 11l4.44.75L14.5 17h1l5.5-5.5L22 13l-4 4 2 4h-1.5l-2.5-4-3.5-1.5h-2L6.36 17.4z"/></svg>
-          )}
-          {item.text}
-        </a>
-      ))}
+    <div class="found" id="found" aria-live="polite" hidden>
+      <h2 id="fare" tabindex="-1"></h2>
+      <p class="lead" id="about"></p>
     </div>
+    <div class="pick">
+      <label for="airport">I fly from</label>
+      <select id="airport" data-from data-tcf-location="homepage_hero"><option value="">Pick your airport</option>{airports.map((a) => <option value={a.code}>{a.name} ({a.code})</option>)}</select>
+    </div>
+    <noscript><p class="lead">Signing up needs JavaScript. Turn it on in your browser and reload this page.</p></noscript>
+    <form id="waitlist-form" data-tcf-form="homepage_waitlist" method="post" hidden novalidate>
+      <input type="hidden" name="airport" id="home-airport" />
+      <label class="sr" for="email">Your email</label>
+      <input id="email" name="email" type="email" autocomplete="email" placeholder="you@home.com" aria-describedby="email-note" />
+      <button id="send" disabled>Email me fares</button>
+      <p class="small" id="email-note" role="status">One email a week, plus an alert when something rare pops up. We don’t sell your email address. Unsubscribe anytime.</p>
+    </form>
+    <div class="also" id="also" hidden><h3 id="alsoh"></h3><div class="slots" id="slots"></div></div>
   </div>
+  <div class="map">
+    <div class="tx" id="tx">
+      <svg viewBox="136 295 397 393" aria-hidden="true"><path id="txp" d="M245 295H342V356L348 364L362 365L368 371L388 372L398 379L405 377L419 383L426 379L441 384Q470 371 479 375L512 389Q518 390 517 397V438L533 459Q536 464 534 477L535 498L526 519L507 537L493 543L487 551L479 552L476 560L460 565L448 581L435 585L432 592L424 596L420 610L413 614L406 625L403 647L410 677L404 688L397 687L384 673L365 670L344 660L339 649L333 644L328 619L317 609L298 576L287 564L265 560L257 563L250 576L242 582L206 559Q194 552 189 529L183 510L136 453Q132 442 139 441H245Z" /></svg>
+    </div>
+    {since && <p class="note">Every tile is a real fare we found since {since}. Pale ones were under $100. Fares move fast, so most are gone.</p>}
+  </div>
+  <div class="plane" aria-hidden="true"><svg viewBox="276 404 212 170"><path d="M310 438L322 430L412 442Q469 399 481 412Q491 423 436 465L406 562L395 570L391 568L394 491Q301 539 293 538L278 533L303 517L281 502L290 496L322 502L377 467Z" /></svg><b id="tag"></b></div>
+</section>
 
-  <!-- ═══════════════════════════ PROOF / VERIFICATION ═══════════════════════════ -->
-  <section class="section-padding bg-tcf-cream text-tcf-ink relative overflow-hidden">
-    <div class="max-w-6xl mx-auto px-6">
-      <div class="grid lg:grid-cols-[0.9fr,1.1fr] gap-12 items-center">
-        <div>
-          <span class="label uppercase tracking-[0.3em] font-bold text-xs mb-4 inline-block text-tcf-ink-muted">How Alerts Are Checked</span>
-          <h2 class="text-4xl md:text-5xl font-black mb-6 text-tcf-ink">Fast alerts still need a sanity check.</h2>
-          <p class="text-lg leading-relaxed font-body text-tcf-ink-muted">
-            The scanner finds candidates automatically, but the live list stays human-reviewed. We check route, price context, airline, available dates, and whether the find is actually useful for Texas travelers before an email draft goes out.
-          </p>
+<section class="band cheap" id="how-it-works">
+  <h2>See what the trip usually costs.</h2>
+  <div class="two">
+    <div class="copy">
+      <p>Every morning we search Google Flights for fares leaving Texas.</p>
+      <p>When Google has an average price for the trip, we put it next to the fare we found so you can judge the deal yourself. Eddie looks over every email before it goes out.</p>
+    </div>
+    {proof && (
+      <a class="proof" href={`/deal/${proof.id}`}>
+        <h3>{short(proof.o)} to {proof.d}</h3>
+        <div class="bars">
+          <p class="bar usual"><span>Google’s average</span><b>${proof.avg}</b></p>
+          <p class="bar ours" style={`--w:${Math.round((100 * proof.p) / proof.avg)}%`}><span>What we found</span><b>${proof.p}</b></p>
         </div>
-        <div class="grid md:grid-cols-3 gap-4">
-          {[
-            { label: '1', title: 'Scout', text: 'We watch the 19-airport Texas network for unusually low cash fares and point deals.' },
-            { label: '2', title: 'Validate', text: 'Promising routes are checked against price benchmarks and date searches across 3-14 day trips.' },
-            { label: '3', title: 'Review', text: 'Nothing auto-sends. A draft is created for manual review before subscribers see it.' },
-          ].map(item => (
-            <div class="rounded-2xl bg-white border border-tcf-ink/10 p-6 shadow-sm">
-              <div class="w-10 h-10 rounded-xl bg-tcf-ink text-tcf-gold flex items-center justify-center font-black mb-5">{item.label}</div>
-              <h3 class="text-lg font-black text-tcf-ink mb-3">{item.title}</h3>
-              <p class="text-sm text-tcf-ink-muted leading-relaxed font-body">{item.text}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  </section>
+        <p class="src">{proof.a}, round trip, found {day(proof.f)}</p>
+      </a>
+    )}
+  </div>
+</section>
 
-  <!-- ═══════════════════════════ INOCULATION (SKEPTIC CHECK) ═══════════════════════════ -->
-  <section class="section-padding relative overflow-hidden flex flex-col items-center bg-tcf-paper">
-    <div class="max-w-6xl mx-auto px-6 w-full relative z-10">
-      <div class="liquid-glass p-12 md:p-20 rounded-[4rem] bg-white shadow-xl relative overflow-hidden">
-        <div class="absolute top-0 right-0 w-64 h-64 bg-tcf-gold/10 blur-[100px] rounded-full"></div>
+{ok && (
+<section class="band inbox">
+  <div class="copy">
+    <h2>One short email a&nbsp;week.</h2>
+    <p>Your airport’s fares come first, then any we found within about a three hour drive. On a week with nothing good, we skip it. If something rare shows up in between, we send you a separate alert.</p>
+    <div class="pick"><label for="mail-from">Show me</label>
+      <select id="mail-from" data-from>{airports.map((a) => <option value={a.code} selected={a.code === example}>{a.name} ({a.code})</option>)}</select></div>
+    <a class="go" id="mail-join" href="#waitlist" data-tcf-event="cta_clicked" data-tcf-location="homepage_email_example">Email me these</a>
+  </div>
+  <div class="mail">
+    <div class="top"><img src="/favicon.png" alt="" width="44" height="44" /><p><strong>Texas Cheap Flights</strong><span id="subject" aria-live="off"></span></p></div>
+    <ol id="rows"></ol>
+    <p id="quiet" hidden></p>
+    <p class="src">Example, built from fares we found in the last seven days.</p>
+  </div>
+</section>
+)}
 
-        <div class="grid lg:grid-cols-2 gap-20 items-center">
-          <div class="stack-y-md">
-            <span class="label text-tcf-caution uppercase tracking-[0.3em] font-bold text-xs mb-2 inline-block">The Skeptic's Check</span>
-            <h2 class="text-4xl md:text-5xl mb-6 text-tcf-ink leading-tight">Wait... is any of this<br/><span class="text-gold italic">actually real?</span></h2>
-            <p class="text-lg text-tcf-ink-muted mb-8 leading-relaxed font-body max-w-lg">
-              Fair question. Error fares sound too good. Alerts sound too slow. Points sound too complicated. Here's the honest breakdown — no gurus, no pitch.
-            </p>
-            <div class="pt-4">
-              <a href="/skeptics-guide" class="text-tcf-sky-deep font-bold flex items-center gap-2 group/link no-underline text-lg">
-                Read the full Skeptic's Guide
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="transition-transform group-hover/link:translate-x-1"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-              </a>
-            </div>
-          </div>
+<section class="band ports">
+  <h2>See past fares by&nbsp;airport.</h2>
+  <ul>{airports.map((a) => <li><a href={`/deals/from/${a.code.toLowerCase()}`} data-tcf-event="airport_hub_click" data-tcf-location="homepage_airports" data-airport={a.code}>{a.name}</a></li>)}</ul>
+</section>
 
-          <div class="grid gap-6">
-            {[
-              {
-                title: '"The alert will arrive too late."',
-                response: 'We run our own monitoring, then review the strongest candidates before they become email drafts. Error fare windows can be short, so speed matters, but we still avoid sending unverified noise.',
-                icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-zap"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`
-              },
-              {
-                title: '"I don\'t know anything about points."',
-                response: 'You don\'t need to. Many high-impact alerts are straight cash fares. Points are a secondary option for travelers who already have them, not a requirement to get value.',
-                icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-credit-card"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>`
-              }
-            ].map(item => (
-              <div class="p-8 rounded-3xl bg-tcf-cream border border-tcf-ink/5 hover:border-tcf-ink/15 transition-all duration-300">
-                <div class="flex gap-5 items-start">
-                  <div class="w-12 h-12 rounded-xl bg-tcf-caution/10 flex items-center justify-center text-tcf-caution flex-shrink-0" set:html={item.icon}></div>
-                  <div>
-                    <h3 class="font-black text-tcf-ink text-lg mb-2 tracking-tight">{item.title}</h3>
-                    <p class="text-sm text-tcf-ink-muted leading-relaxed font-body">{item.response}</p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
+<section class="band why">
+  <h2>Built in the Valley.</h2>
+  <div class="copy">
+    <p>I was born and raised in the Rio Grande Valley. I’d see friends spend $250 a night to stay at South Padre Island, which is beautiful, and then say it was too expensive to travel. My wife and I were constantly booking flights for much less.</p>
+    <p>We learned to travel with points, too. I watched friends pay $800 for flights I was booking for 15,000 points. Points deals aren’t in the emails yet, but I plan to add them.</p>
+    <p>People would ask me about flights and I’d say, “Oh, I saw one the other day.” They’d ask why I never shared it. Now I share them here.</p>
+    <p class="by">Eddie, founder</p>
+  </div>
+</section>
 
+<section class="band faq" id="faq">
+  <h2>Fair questions</h2>
+  <div>{FAQ.map(({ q, a }) => <details><summary>{q}</summary><p>{a}</p></details>)}
+    <p class="more">Still not sure? <a href="/skeptics-guide">Read the skeptic’s guide</a></p></div>
+</section>
 
-  <!-- ═══════════════════════════ PAIN ═══════════════════════════ -->
-  <section id="pain" class="section-padding relative border-y border-tcf-ink/10 flex flex-col items-center overflow-hidden bg-tcf-cream">
-    <div class="max-w-6xl mx-auto px-6 w-full flex flex-col items-center relative z-10">
-      <div class="text-center mb-24 anim-fade-up">
-        <span class="label text-gold uppercase tracking-[0.3em] font-bold text-xs mb-4 inline-block">The Reality</span>
-        <h2 class="text-4xl md:text-6xl mb-8 text-tcf-ink">Generic flight deals<br/><span class="text-tcf-ink-muted italic">weren't built for Texas.</span></h2>
-      </div>
+<section class="band close">
+  <h2>Now go somewhere.</h2>
+  <form data-tcf-form="homepage_close" method="post" novalidate>
+    <label class="sr" for="close-airport">Your airport</label>
+    <select id="close-airport" name="airport" data-from><option value="">Pick your airport</option>{airports.map((a) => <option value={a.code}>{a.name} ({a.code})</option>)}</select>
+    <label class="sr" for="close-email">Your email</label>
+    <input id="close-email" name="email" type="email" autocomplete="email" placeholder="you@home.com" aria-describedby="close-note" />
+    <button disabled>Email me the good fares</button>
+    <p class="small" id="close-note" role="status">It’s free. One email a week, plus an alert when something rare pops up. We don’t sell your email address. Unsubscribe anytime.</p>
+  </form>
+</section>
+</main>
 
-      <div class="grid md:grid-cols-3 gap-8 w-full">
-        {PAIN_QUOTES.map(item => (
-          <div class="liquid-glass p-10 rounded-[2.5rem] flex flex-col items-center text-center cursor-pointer group bg-white">
-            <div class="w-14 h-14 rounded-2xl bg-tcf-aviation-blue/10 flex items-center justify-center text-tcf-sky-deep mb-8 transition-all duration-300 group-hover:scale-110 group-hover:bg-tcf-aviation-blue/20" set:html={item.icon} />
-            <p class="text-lg text-tcf-ink font-medium italic leading-relaxed font-body">{item.text}</p>
-          </div>
-        ))}
-      </div>
-    </div>
-  </section>
+<footer>
+  <img src="/logo.svg" alt="Texas Cheap Flights" width="1280" height="400" loading="lazy" />
+  <nav aria-label="Footer"><a href="/past-deals">Past fares</a><a href="/guides">Airport guides</a><a href="/blog">Blog</a><a href="/skeptics-guide">Skeptic’s guide</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+  <p>© {new Date().getFullYear()} Texas Cheap Flights. Local SEO by <a href="https://rankrgv.com/" target="_blank" rel="noopener">RankRGV</a></p>
+</footer>
 
-  <!-- ═══════════════════════════ HOW IT WORKS ═══════════════════════════ -->
-  <section id="how-it-works" class="section-padding relative flex flex-col items-center bg-tcf-paper">
-    <div class="max-w-6xl mx-auto px-6 w-full flex flex-col items-center">
-      <div class="text-center mb-20">
-        <span class="label text-tcf-sky-deep uppercase tracking-[0.3em] font-bold text-xs">How It Works</span>
-        <h2 class="text-4xl md:text-6xl mt-6 text-tcf-ink">Built for Texas,<br/><span class="text-gold">in three simple steps.</span></h2>
-      </div>
-
-      <div class="grid md:grid-cols-3 gap-8 w-full">
-        {HOW_IT_WORKS.map((f, idx) => (
-          <div class={`liquid-glass p-10 rounded-[3rem] relative overflow-hidden group anim-fade-up delay-${idx+1} flex flex-col items-center text-center cursor-pointer bg-white`}>
-            <span class="absolute top-6 right-10 text-8xl font-black text-tcf-ink/5 select-none">{f.step}</span>
-            <div class="w-16 h-16 rounded-2xl bg-tcf-gold/10 flex items-center justify-center text-tcf-gold-deep mb-12 group-hover:scale-110 transition-transform duration-500" set:html={f.icon} />
-            <h3 class="text-2xl font-black mb-5 text-tcf-ink">{f.title}</h3>
-            <p class="text-tcf-ink-muted leading-relaxed font-body">{f.desc}</p>
-          </div>
-        ))}
-      </div>
-    </div>
-  </section>
-
-  <!-- ═══════════════════════════ TRAVEL HEDGING ═══════════════════════════ -->
-  <section class="section-padding overflow-hidden relative bg-tcf-cream">
-    <div class="absolute top-0 right-0 w-[600px] h-[600px] bg-tcf-aviation-blue/10 blur-[120px] rounded-full"></div>
-    <div class="max-w-6xl mx-auto px-6 relative z-10">
-      <div class="grid lg:grid-cols-2 gap-20 items-center">
-        <div class="text-center lg:text-left flex flex-col items-center lg:items-start">
-          <span class="badge-gold px-4 py-2 mb-8 inline-block">A Smarter Way to Use Points</span>
-          <h2 class="text-4xl md:text-6xl mb-8 text-tcf-ink">
-            Protect your points<br/>
-            from <span class="text-gold">price spikes.</span>
-          </h2>
-          <p class="text-lg text-tcf-ink-muted mb-10 leading-relaxed font-body max-w-xl">
-            Cash prices swing. Award charts can stay steadier. We teach you how to use refundable award holds and backup routes where they make sense, so you have more options when cash fares spike.
-          </p>
-
-          <div class="grid sm:grid-cols-2 gap-8 w-full max-w-2xl">
-            {[
-              {
-                icon: `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>`,
-                title: 'Refundable awards',
-                desc: 'Hold a trip with points, cancel free if plans change.'
-              },
-              {
-                icon: `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.3-4.3"/><path d="M18 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/><path d="M18 8c0 4.5-4.5 9-9 9s-9-4.5-9-9 4.5-9 9-9 9 4.5 9 9Z"/><circle cx="9" cy="8" r="3"/></svg>`,
-                title: 'Backup routes',
-                desc: 'Always have a Plan B from regional TX airports.'
-              },
-              {
-                icon: `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>`,
-                title: 'Smart price checks',
-                desc: 'We tell you when it makes more sense to just pay cash.'
-              },
-              {
-                icon: `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`,
-                title: 'Regional deals',
-                desc: 'Point prices that only make sense from Texas airports.'
-              },
-            ].map(item => (
-              <div class="flex gap-4 items-start text-left cursor-pointer group">
-                <div class="w-10 h-10 rounded-xl bg-tcf-aviation-blue/10 flex items-center justify-center text-tcf-sky-deep flex-shrink-0 group-hover:bg-tcf-aviation-blue/20 transition-colors" set:html={item.icon} />
-                <div>
-                  <h3 class="font-black text-tcf-ink text-sm mb-1 uppercase tracking-tight">{item.title}</h3>
-                  <p class="text-xs text-tcf-ink-muted leading-relaxed font-body">{item.desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <!-- Dashboard Mockup -->
-        <div class="relative group w-full max-w-md mx-auto">
-          <div class="absolute -inset-10 bg-tcf-aviation-blue/15 blur-[100px] rounded-full opacity-40 group-hover:opacity-60 transition-opacity"></div>
-          <div class="liquid-glass rounded-[2rem] p-10 relative overflow-hidden shadow-xl w-full bg-white">
-            <div class="flex items-center justify-between mb-12">
-              <div class="flex flex-col">
-                <span class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-ink-muted mb-1">Your Trips</span>
-                <h4 class="text-xl font-black text-tcf-ink">Saved & Watched</h4>
-              </div>
-              <div class="flex gap-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>
-                <span class="w-2.5 h-2.5 rounded-full bg-tcf-caution"></span>
-                <span class="w-2.5 h-2.5 rounded-full bg-tcf-success"></span>
-              </div>
-            </div>
-
-            <div class="space-y-6 mb-10">
-              {HEDGING_TRIPS.map(trip => (
-                <div class="p-5 rounded-2xl bg-tcf-cream border border-tcf-ink/5 flex items-center justify-between hover:bg-tcf-gold/5 transition-all duration-300 cursor-pointer group/item">
-                  <div class="text-left">
-                    <div class="font-black text-sm text-tcf-ink mb-1 tracking-tight group-hover/item:text-tcf-sky-deep transition-colors">{trip.route}</div>
-                    <div class="text-[10px] uppercase tracking-widest font-black opacity-90" style={`color: ${trip.color}`}>{trip.status}</div>
-                  </div>
-                  <div class="flex flex-col items-end gap-1.5">
-                    <span class="text-[9px] font-bold text-tcf-ink-muted">Confidence</span>
-                    <div class="h-1.5 w-20 bg-tcf-ink/10 rounded-full overflow-hidden">
-                      <div class="h-full bg-tcf-aviation-blue w-3/4 rounded-full"></div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div class="p-5 rounded-2xl bg-tcf-success/10 border border-tcf-success/20 text-center backdrop-blur-md">
-              <div class="flex items-center justify-center gap-2 mb-1.5">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--tcf-success)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
-                <p class="font-black text-tcf-success text-xs uppercase tracking-widest">You're Covered</p>
-              </div>
-              <p class="text-[10px] text-tcf-ink-muted font-medium">We'll flag it if prices move against you.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ═══════════════════════════ FEATURED DEALS ═══════════════════════════ -->
-  <section id="featured-deals" hidden={DB_FEATURED_DEALS.length === 0} class="section-padding relative overflow-hidden bg-tcf-paper">
-    <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-tcf-ink/10 to-transparent"></div>
-    <div class="max-w-7xl mx-auto px-6 relative z-10">
-      <div class="flex flex-col md:flex-row md:items-end justify-between gap-8 mb-20 anim-fade-up">
-        <div class="max-w-xl">
-          <span class="label text-tcf-sky-deep uppercase tracking-[0.3em] font-bold text-xs mb-4 inline-block">Recent Deals We Caught</span>
-          <h2 class="text-4xl md:text-5xl text-tcf-ink font-black mb-6">Recent <span class="text-tcf-sky-deep">deals from the archive.</span></h2>
-          <p class="text-tcf-ink-muted font-body leading-relaxed">
-            Sometimes points go further than cash. Sometimes cash fares drop below normal for a few hours. Both are real, and both move fast — here's what we've caught recently.
-          </p>
-        </div>
-        <div class="flex items-center gap-4 text-xs font-black uppercase tracking-widest text-tcf-ink-muted">
-          <span class="w-2 h-2 rounded-full bg-tcf-success animate-pulse"></span>
-          Updated Daily
-        </div>
-      </div>
-
-      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
-        {DB_FEATURED_DEALS.map((deal: any) => (
-          <div class="liquid-glass group flex flex-col overflow-hidden rounded-[2.5rem] border transition-all duration-500 bg-white border-tcf-ink/10 hover:border-tcf-aviation-blue/40">
-            <div class="p-8 pb-4">
-              <div class="flex justify-between items-start mb-8">
-                <div class="p-4 rounded-2xl bg-tcf-cream text-tcf-sky-deep">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
-                </div>
-                <div class="text-right">
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-ink-muted mb-1">Origin</div>
-                  <div class="text-xl font-black text-tcf-ink">{deal.origin}</div>
-                </div>
-              </div>
-              <div class="mb-4">
-                <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-ink-muted mb-2">Destination</div>
-                <div class="text-3xl font-black text-tcf-ink break-words">{deal.dest}</div>
-              </div>
-            </div>
-            <div class="p-8 pt-0 mt-auto">
-              <div class="h-px w-full bg-tcf-ink/10 mb-6"></div>
-              <div class="flex items-end justify-between gap-4 mb-4">
-                <div>
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-sky-deep mb-2">Deal Price</div>
-                  <div class="text-3xl font-black text-tcf-sky-deep">{deal.price}</div>
-                </div>
-                {deal.average && (
-                  <div class="text-right">
-                    <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-ink-muted mb-2">Google average</div>
-                    <div class="text-lg font-bold text-tcf-ink-muted">{deal.average}</div>
-                  </div>
-                )}
-              </div>
-              <div class="pt-4 border-t border-tcf-ink/10 text-xs font-bold text-tcf-ink-muted">
-                {deal.percentBelow && <div class="text-tcf-ink mb-1">{deal.percentBelow}% below average</div>}
-                {deal.airline}{deal.found && ` · Found ${deal.found}`}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div class="mt-20 text-center">
-        <a href="#waitlist" class="inline-flex items-center gap-3 text-tcf-ink-muted hover:text-tcf-ink transition-colors group">
-          <span class="text-xs font-black uppercase tracking-[0.3em]">Want to see more deals?</span>
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="translate-y-px group-hover:translate-x-1 transition-transform"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-        </a>
-      </div>
-    </div>
-  </section>
-  <!-- End Featured Deals -->
-
-  <!-- ═══════════════════════════ AIRPORTS ═══════════════════════════ -->
-  <section class="section-padding border-y border-tcf-ink/10 text-center flex flex-col items-center relative overflow-hidden bg-tcf-cream">
-    <div class="max-w-4xl mx-auto px-6 w-full flex flex-col items-center relative z-10">
-      <span class="label text-gold uppercase tracking-[0.3em] font-bold text-xs mb-6">Texas Coverage</span>
-      <h2 class="text-4xl md:text-6xl mb-10 text-tcf-ink font-black">We monitor <span class="text-gold">19 Texas airports.</span></h2>
-      <p class="text-lg text-tcf-ink-muted mb-16 max-w-2xl leading-relaxed font-body">
-        From the Valley to the Panhandle. We track award availability and cash parity for every regional airport in the state.
-      </p>
-
-      <div class="flex flex-wrap justify-center gap-4 w-full">
-        {AIRPORTS.map(a => (
-          <a href={`/deals/from/${a.code.toLowerCase()}`} class={`px-6 py-4 rounded-2xl text-sm font-black transition-all duration-300 no-underline ${a.hot ? 'bg-tcf-gold-deep text-white shadow-md hover:opacity-90' : 'liquid-glass bg-white text-tcf-ink-muted hover:text-tcf-ink hover:border-tcf-ink/20'}`}>
-            <span class="tracking-widest uppercase">{a.code}</span>
-            <span class="mx-2 opacity-40 font-light">|</span>
-            <span class="font-body font-bold">{a.city}</span>
-            {a.hot && <span class="ml-2">🔥</span>}
-          </a>
-        ))}
-      </div>
-    </div>
-  </section>
-
-  <!-- ═══════════════════════════ TESTIMONIALS ═══════════════════════════ -->
-  <section class="section-padding relative overflow-hidden bg-tcf-paper">
-    <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-tcf-gold/30 to-transparent"></div>
-    <div class="max-w-6xl mx-auto px-6 relative z-10">
-      <div class="text-center mb-20 anim-fade-up">
-        <span class="label text-gold uppercase tracking-[0.3em] font-bold text-xs mb-4 inline-block">Traveler Scenarios</span>
-        <h2 class="text-4xl md:text-5xl text-tcf-ink font-black mb-6">What this helps <span class="text-gold">Texans avoid.</span></h2>
-        <p class="text-tcf-ink-muted font-body max-w-xl mx-auto leading-relaxed">
-          Example situations based on the routes and problems Texas travelers run into. The live archive is the proof record.
-        </p>
-      </div>
-
-      <div class="grid md:grid-cols-3 gap-8">
-        {[
-          {
-            quote: "A family traveler out of McAllen needs school-break options without paying big-hub prices or driving hours to Dallas.",
-            name: "Scenario",
-            tag: "Family Traveler · MFE",
-            initial: "1"
-          },
-          {
-            quote: "A points beginner in Austin has transferable points but needs plain-English math before using them on a real route.",
-            name: "Scenario",
-            tag: "Points Beginner · AUS",
-            initial: "2"
-          },
-          {
-            quote: "A Harlingen traveler sees a short-lived Mexico fare and needs enough context to decide whether the price is actually unusual.",
-            name: "Scenario",
-            tag: "Regional Flyer · HRL",
-            initial: "3"
-          }
-        ].map(t => (
-          <div class="liquid-glass p-8 rounded-[2.5rem] border border-tcf-gold/15 hover:border-tcf-gold/30 flex flex-col gap-6 transition-all duration-300 bg-white">
-            <div class="inline-flex w-fit items-center gap-2 rounded-full bg-tcf-gold/10 border border-tcf-gold/20 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-tcf-gold-deep">
-              Example
-            </div>
-            <p class="text-tcf-ink text-base leading-relaxed font-body italic flex-1">"{t.quote}"</p>
-            <div class="flex items-center gap-4 pt-4 border-t border-tcf-ink/10">
-              <div class="w-10 h-10 rounded-full flex items-center justify-center text-sm font-black text-white flex-shrink-0" style="background: var(--tcf-gold-deep);">
-                {t.initial}
-              </div>
-              <div>
-                <div class="font-black text-tcf-ink text-sm">{t.name}</div>
-                <div class="text-[10px] font-bold text-tcf-ink-muted uppercase tracking-widest mt-0.5">{t.tag}</div>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  </section>
-
-  <!-- ═══════════════════════════ ETHICS ═══════════════════════════ -->
-  <section class="py-16 relative border-y border-tcf-ink/10 text-center bg-tcf-cream">
-    <div class="max-w-7xl mx-auto px-6">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-12">
-        {ETHICS.map(item => (
-          <div class="flex flex-col md:flex-row items-center justify-center gap-5 group cursor-pointer">
-            <div class="w-12 h-12 rounded-xl bg-white flex items-center justify-center text-tcf-sky-deep group-hover:bg-tcf-aviation-blue/10 transition-colors" set:html={item.icon} />
-            <span class="text-sm font-black text-tcf-ink uppercase tracking-widest">{item.text}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  </section>
-
-  <!-- ═══════════════════════════ FOUNDER ═══════════════════════════ -->
-  <section class="section-padding relative overflow-hidden border-y border-tcf-ink/10 bg-tcf-paper">
-    <div class="absolute top-0 left-0 w-[500px] h-[500px] bg-tcf-aviation-blue/10 blur-[120px] rounded-full"></div>
-    <div class="max-w-5xl mx-auto px-6 relative z-10">
-      <div class="liquid-glass p-10 md:p-16 rounded-[3rem] relative overflow-hidden bg-white shadow-sm">
-        <div class="absolute -bottom-20 -right-20 w-64 h-64 bg-tcf-gold/10 blur-[100px] rounded-full"></div>
-        <div class="grid md:grid-cols-[160px,1fr] gap-12 items-center relative z-10">
-
-          <!-- Avatar column -->
-          <div class="flex flex-col items-center gap-5">
-            <div class="w-28 h-28 rounded-2xl bg-tcf-gold/10 border-2 border-tcf-gold/25 flex items-center justify-center">
-              <span class="text-4xl font-black text-gold">E</span>
-            </div>
-            <div class="px-4 py-1.5 rounded-full bg-tcf-aviation-blue/10 border border-tcf-aviation-blue/20 text-center">
-              <span class="text-[9px] font-black uppercase tracking-widest text-tcf-sky-deep">RGV Native · Founded 2026</span>
-            </div>
-          </div>
-
-          <!-- Story column -->
-          <div>
-            <span class="label text-tcf-sky-deep uppercase tracking-[0.3em] font-bold text-xs mb-4 inline-block">Why We Built This</span>
-            <h2 class="text-3xl md:text-4xl font-black text-tcf-ink mb-6 leading-tight">
-              Built by a Texas traveler who was sick of<br class="hidden md:block"/> paying full price.
-            </h2>
-            <p class="text-tcf-ink-muted leading-relaxed font-body mb-5">
-              I grew up flying out of the Rio Grande Valley and spent years watching friends pay $800 for flights I was booking for 15,000 points. The gap wasn't effort — it was access. Every travel blog was written for JFK flyers, not MFE or HRL. Texas regional airports were an afterthought.
-            </p>
-            <p class="text-tcf-ink-muted leading-relaxed font-body mb-8">
-              Texas Cheap Flights exists to close that gap. We track the award windows, the error fares, and the regional deals specific to your airport — so the math that used to require a travel guru now lands in your inbox.
-            </p>
-            <div class="flex items-center gap-4">
-              <div class="w-10 h-10 rounded-full bg-tcf-gold/10 border border-tcf-gold/25 flex items-center justify-center flex-shrink-0">
-                <span class="text-sm font-black text-gold">E</span>
-              </div>
-              <div>
-                <div class="font-black text-tcf-ink">Eddie</div>
-                <div class="text-[10px] text-tcf-ink-muted uppercase tracking-widest font-bold">Founder · Texas Cheap Flights · RGV</div>
-              </div>
-            </div>
-          </div>
-
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ═══════════════════════════ FAQ ═══════════════════════════ -->
-  <section id="faq" class="section-padding relative overflow-hidden bg-tcf-cream">
-    <div class="max-w-4xl mx-auto px-6 relative z-10">
-      <div class="text-center mb-16">
-        <span class="label text-tcf-sky-deep uppercase tracking-[0.3em] font-bold text-xs mb-4 inline-block">Questions?</span>
-        <h2 class="text-4xl md:text-6xl text-tcf-ink font-black mb-6">Common <span class="text-gold italic">Curiosities.</span></h2>
-      </div>
-
-      <div class="space-y-4">
-        {[
-          {
-            q: "How is this different from 'Going' or 'Scott's'?",
-            a: "Generic sites focus on huge hubs like JFK. We are built specifically for Texas. We track everything from McAllen (MFE) to Amarillo (AMA), and we include award sweet spots (points) which most others ignore."
-          },
-          {
-            q: "Do I need to be a travel expert?",
-            a: "No. We do the research. You just get an alert that says 'Book this route on this airline for this many points.' We provide the step-by-step instructions for every deal."
-          },
-          {
-            q: "Does this work for regional airports?",
-            a: "Yes. That is our primary mission. We monitor 19 Texas airports. We specifically look for regional routes and zone-based award opportunities that generic big-hub alerts tend to miss."
-          },
-          {
-            q: "Is it really free?",
-            a: "The baseline alert service is free. We earn through affiliate partnerships when you book travel or sign up for cards through our links. This keeps someone watching 24/7 at no cost to you."
-          }
-        ].map((item) => (
-          <div class="liquid-glass p-8 rounded-[2rem] border border-tcf-ink/10 hover:border-tcf-ink/20 transition-all duration-300 group cursor-pointer bg-white">
-            <h3 class="text-lg font-black text-tcf-ink mb-4 flex justify-between items-center group-hover:text-tcf-sky-deep transition-colors">
-              {item.q}
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="text-tcf-ink-muted group-hover:text-tcf-sky-deep transition-transform group-hover:rotate-90 duration-300"><path d="m9 18 6-6-6-6"/></svg>
-            </h3>
-            <p class="text-tcf-ink-muted leading-relaxed font-body text-sm md:text-base">{item.a}</p>
-          </div>
-        ))}
-      </div>
-    </div>
-  </section>
-
-  <!-- ═══════════════════════════ FINAL CTA ═══════════════════════════ -->
-  <section class="section-padding hero-gradient relative overflow-hidden text-center flex flex-col items-center">
-    <div class="starfield"></div>
-    <div class="z-content max-w-4xl mx-auto px-6 flex flex-col items-center">
-      <div class="w-24 h-24 bg-tcf-aviation-blue/10 rounded-full flex items-center justify-center mb-12 border border-tcf-aviation-blue/20 anim-float">
-        <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--tcf-sky-deep)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plane-takeoff"><path d="M2 22h20"/><path d="M6.36 17.4 4 17l-2-4 1.1-.55L5.05 15l4.44.75L10.5 11l4.44.75L14.5 17h1l5.5-5.5L22 13l-4 4 2 4h-1.5l-2.5-4-3.5-1.5h-2L6.36 17.4z"/></svg>
-      </div>
-      <h2 class="text-5xl md:text-8xl mb-10 w-full font-black text-tcf-ink">Your next trip<br/><span class="text-gold">starts at home.</span></h2>
-      <p class="text-xl md:text-2xl text-tcf-ink-muted mb-16 max-w-2xl leading-relaxed font-body">
-        Join the waitlist to secure <span class="text-tcf-ink font-bold">Founding Member</span> access and be the first to hear about regional Texas flight deals.
-      </p>
-      <div class="flex flex-col sm:flex-row items-center justify-center gap-6 w-full">
-        <a href="#waitlist" class="btn-primary w-full sm:w-auto px-16 py-6 text-xl">
-          Secure My Early Access
-        </a>
-      </div>
-      <p class="mt-12 text-tcf-ink-muted text-xs font-black uppercase tracking-[0.2em]">
-        Built for Texans, by a Texan · Free to join · Unsubscribe anytime
-      </p>
-    </div>
-  </section>
-
-  </main>
-
-  <GlobalFooter />
-
-  <script>
-    const form = document.getElementById('waitlist-form') as HTMLFormElement | null;
-    const successState = document.getElementById('success-state') as HTMLElement | null;
-    const submitBtn = document.getElementById('submit-btn') as HTMLButtonElement | null;
-    const referralLink = document.getElementById('referral-link') as HTMLInputElement | null;
-    const copyBtn = document.getElementById('copy-btn') as HTMLButtonElement | null;
-    const signupParams = new URLSearchParams(window.location.search);
-    const fromValleyHub = signupParams.get('source') === 'valley-hub';
-    const preferredAirport = signupParams.get('airport');
-    const homeAirport = document.getElementById('airport') as HTMLSelectElement | null;
-
-    if (fromValleyHub && homeAirport && preferredAirport && ['BRO', 'HRL', 'MFE'].includes(preferredAirport)) {
-      homeAirport.value = preferredAirport;
-    }
-
-    form?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-
-      const emailInput = document.getElementById('email') as HTMLInputElement;
-      const airportInput = document.getElementById('airport') as HTMLSelectElement;
-
-      if (!emailInput?.value || !airportInput?.value) return;
-
-      if (submitBtn) {
-        submitBtn.innerHTML = '<span class="flex items-center justify-center gap-3"><svg class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Securing your spot...</span>';
-        submitBtn.disabled = true;
-      }
-
-      try {
-        const res = await fetch('/api/subscribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: emailInput.value,
-            airport: airportInput.value,
-          }),
-        });
-
-        if (!res.ok) {
-          const errorData = await res.json().catch(() => ({}));
-          throw new Error(errorData.details || errorData.error || 'Subscription failed');
-        }
-
-        if (fromValleyHub) {
-          const result = await res.json().catch(() => ({}));
-          if (result.subscriberRecorded === true) {
-            window.tcfTrack?.('valley_hub_signup_confirmed', { airport: airportInput.value });
-          }
-        }
-
-        window.location.href = `/welcome?airport=${encodeURIComponent(airportInput.value)}`;
-
-      } catch (err: any) {
-        if (submitBtn) {
-          submitBtn.innerHTML = 'Try Again';
-          submitBtn.disabled = false;
-        }
-        console.error('Signup error:', err);
-        alert(`Error: ${err.message || 'Something went wrong. Please try again.'}`);
-      }
-    });
-
-    copyBtn?.addEventListener('click', () => {
-      if (referralLink) {
-        navigator.clipboard.writeText(referralLink.value);
-        copyBtn.textContent = 'Copied!';
-        setTimeout(() => copyBtn.textContent = 'Copy', 2000);
-      }
-    });
-
-    // Observer for fade-up animations
-    const observerOptions = {
-      threshold: 0.1,
-      rootMargin: '0px 0px -50px 0px'
-    };
-
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('anim-fade-up');
-          observer.unobserve(entry.target);
-        }
-      });
-    }, observerOptions);
-
-    document.querySelectorAll('.anim-fade-up').forEach(el => observer.observe(el));
-
-    // Nav Background on Scroll
-    const nav = document.getElementById('nav');
-    window.addEventListener('scroll', () => {
-      if (window.scrollY > 50) {
-        nav?.classList.add('nav-scrolled');
-      } else {
-        nav?.classList.remove('nav-scrolled');
-      }
-    });
-
-    // Smooth Scroll Offset
-    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-      anchor.addEventListener('click', function(e) {
-        e.preventDefault();
-        const href = this.getAttribute('href');
-        if (!href || href === '#') return;
-
-        const target = document.querySelector(href);
-        if (target) {
-          const navHeight = nav?.offsetHeight || 80;
-          const targetPosition = target.getBoundingClientRect().top + window.pageYOffset - navHeight;
-
-          window.scrollTo({
-            top: targetPosition,
-            behavior: 'smooth'
-          });
-        }
-      });
-    });
-  </script>
-
+<script type="application/json" id="home-data" is:inline set:html={pageData} />
+<script>
+  import '../scripts/home.js';
+</script>
 </body>
 </html>

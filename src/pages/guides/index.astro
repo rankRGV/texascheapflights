@@ -1,106 +1,34 @@
 ---
-import '../../styles/global.css';
-import GlobalNav from '../../components/GlobalNav.astro';
-import GlobalFooter from '../../components/GlobalFooter.astro';
+import ReadPage from '../../components/ReadPage.astro';
+import TexasMap from '../../components/TexasMap.astro';
+import { AIRPORT_GUIDES } from '../../data/airport-guides';
 
-const airports = [
-  { code: 'MFE', city: 'McAllen', name: 'McAllen–Miller Intl', tier: 3 },
-  { code: 'BRO', city: 'Brownsville', name: 'Brownsville/SPI Intl', tier: 3 },
-  { code: 'LRD', city: 'Laredo', name: 'Laredo Intl', tier: 3 },
-  { code: 'CRP', city: 'Corpus Christi', name: 'Corpus Christi Intl', tier: 3 },
-  { code: 'GRK', city: 'Killeen', name: 'Killeen-Fort Cavazos', tier: 3 },
-  { code: 'ELP', city: 'El Paso', name: 'El Paso Intl', tier: 2 },
-  { code: 'HRL', city: 'Harlingen', name: 'Valley Intl', tier: 2 },
-  { code: 'AMA', city: 'Amarillo', name: 'Rick Husband Amarillo Intl', tier: 2 },
-  { code: 'LBB', city: 'Lubbock', name: 'Preston Smith Intl', tier: 2 },
-  { code: 'MAF', city: 'Midland', name: 'Midland Intl Air & Space Port', tier: 2 },
-  { code: 'DFW', city: 'Dallas/FW', name: 'DFW International', tier: 1 },
-  { code: 'IAH', city: 'Houston', name: 'George Bush Intercontinental', tier: 1 },
-  { code: 'AUS', city: 'Austin', name: 'Austin-Bergstrom Intl', tier: 1 },
-  { code: 'SAT', city: 'San Antonio', name: 'San Antonio Intl', tier: 1 },
-  { code: 'HOU', city: 'Houston', name: 'Hobby Airport', tier: 1 },
-  { code: 'DAL', city: 'Dallas', name: 'Love Field', tier: 1 },
-].sort((a, b) => a.city.localeCompare(b.city));
+export const prerender = true;
 
-const description = "The Texas Regional Moat is our network of intelligence guides for major and regional airports across the state. We monitor these airports for algorithm glitches, business gaps, and Southwest arbitrage opportunities.";
+const airports = Object.values(AIRPORT_GUIDES)
+  .map((guide) => ({ ...guide, name: { IAH: 'Houston (Bush)', HOU: 'Houston (Hobby)', DFW: 'Dallas / Fort Worth', DAL: 'Dallas (Love Field)' }[guide.code] ?? guide.city }))
+  .sort((a, b) => a.name.localeCompare(b.name));
 ---
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Regional Airport Intelligence | Texas Cheap Flights</title>
-  <meta name="description" content="Explore our comprehensive travel hacking guides for every Texas airport. Discover parking secrets, TSA tips, and the best flight sweet spots." />
-  <link rel="canonical" href="https://texascheapflights.com/guides" />
-</head>
-<body class="text-tcf-ink selection:bg-tcf-gold/30">
-  <GlobalNav activePage="guides" />
-
-  <main class="max-w-7xl mx-auto px-6 pt-40 pb-24">
-    <div class="mb-16 text-center">
-      <h2 class="text-gold font-black uppercase tracking-[0.4em] text-sm mb-4">Texas Airport Intelligence</h2>
-      <h1 class="text-5xl md:text-7xl font-black text-tcf-ink italic mb-8">Texas Airport <span class="text-gold">Moat</span></h1>
-      <p class="text-tcf-ink-muted max-w-2xl mx-auto text-lg leading-relaxed">
-        {description}
-      </p>
-    </div>
-
-    <section class="mb-10 flex flex-col items-start gap-5 rounded-3xl border border-tcf-ink/10 bg-tcf-cream p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8" aria-labelledby="valley-hub-title">
+<ReadPage
+  title="Texas Airport Guides: Cheap Fares, Airlines and Parking"
+  description="Guides to 19 Texas airports. See the lowest fares we’ve found from each one, who flies nonstop, what parking costs, and when to drive to another airport."
+  path="/guides"
+  active="guides"
+>
+  <div class="head">
+    <div class="wrap withmap">
       <div>
-        <h2 id="valley-hub-title" class="text-2xl font-black text-tcf-ink">Compare Rio Grande Valley airports</h2>
-        <p class="mt-2 text-tcf-ink-muted">Check past deals from McAllen, Harlingen, and Brownsville, and compare the drive to South Padre Island.</p>
+      <h1>Texas airport guides</h1>
+      <p class="lead">Pick your airport. You’ll see the lowest fares we’ve found there, who flies nonstop, what parking costs, and whether a different airport is worth the drive.</p>
       </div>
-      <a href="/guides/rio-grande-valley" class="btn-primary shrink-0" data-tcf-event="valley_hub_open" data-tcf-location="airport_guides">Compare airports →</a>
-    </section>
-
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-      {airports.map((airport) => (
-        <a href={`/guides/${airport.code.toLowerCase()}`} class="group relative bg-white border border-tcf-ink/10 rounded-3xl p-8 hover:border-tcf-gold/30 hover:shadow-lg transition-all duration-500 overflow-hidden no-underline">
-          <!-- Background accent -->
-          <div class="absolute -top-12 -right-12 w-24 h-24 bg-tcf-gold/5 rounded-full blur-3xl group-hover:bg-tcf-gold/10 transition-colors"></div>
-          
-          <div class="flex flex-col h-full">
-            <div class="flex items-center justify-between mb-6">
-              <span class="text-4xl font-black text-tcf-ink italic tracking-tighter group-hover:text-gold transition-colors">{airport.code}</span>
-              <div class={`px-2 py-1 rounded-md text-[8px] font-black uppercase tracking-widest ${
-                airport.tier === 1 ? 'bg-tcf-gold/20 text-gold border border-tcf-gold/20' : 
-                airport.tier === 2 ? 'bg-tcf-aviation-blue/20 text-tcf-aviation-blue border border-tcf-aviation-blue/20' : 
-                'bg-tcf-ink/5 text-tcf-ink-muted border border-tcf-ink/10'
-              }`}>
-                Tier {airport.tier}
-              </div>
-            </div>
-            
-            <h3 class="text-xl font-black text-tcf-ink mb-2">{airport.city}</h3>
-            <p class="text-tcf-ink-muted text-xs font-medium leading-relaxed mb-6 flex-grow">
-              {airport.name}
-            </p>
-            
-            <div class="flex items-center gap-2 text-gold text-[10px] font-black uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 text-decoration-none">
-              Explore Intelligence &rarr;
-            </div>
-          </div>
-        </a>
-      ))}
+      <TexasMap codes={[]} all />
     </div>
-
-    <!-- Strategy CTA -->
-    <section class="mt-24 p-12 bg-tcf-cream border border-tcf-ink/10 rounded-[2.5rem] text-center relative overflow-hidden">
-      <div class="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1436491865332-7a61a1082e12?auto=format&fit=crop&q=80')] bg-cover bg-center opacity-10"></div>
-      <div class="relative z-10">
-        <h2 class="text-3xl font-black text-tcf-ink mb-4">Don't fly blindly from Texas.</h2>
-        <p class="text-tcf-ink-muted mb-8 max-w-xl mx-auto">
-          We monitor these airports so you don't have to.
-        </p>
-        <a href="/#waitlist" class="btn-primary">
-          Join the waitlist
-        </a>
-      </div>
-    </section>
-  </main>
-
-  <GlobalFooter />
-
-</body>
-</html>
+  </div>
+  <div class="wrap">
+    <ul class="places">
+      {airports.map((x) => <li><a href={`/guides/${x.code.toLowerCase()}`}><strong>{x.name}</strong><span>{x.code}</span></a></li>)}
+      <li><a href="/guides/rio-grande-valley" data-tcf-event="valley_hub_open" data-tcf-location="airport_guides"><strong>Rio Grande Valley</strong><span>McAllen, Harlingen and Brownsville compared</span></a></li>
+    </ul>
+  </div>
+</ReadPage>

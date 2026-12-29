@@ -1,281 +1,72 @@
 ---
+import ReadPage from '../components/ReadPage.astro';
+import FareList from '../components/FareList.astro';
+import { AIRPORT_GUIDES } from '../data/airport-guides';
+import { airportName, loadAirportFares } from '../lib/guide-fares';
+import { coveredNames } from '../lib/regions';
+
 export const prerender = false;
-import '../styles/global.css';
-import GlobalNav from '../components/GlobalNav.astro';
-import GlobalFooter from '../components/GlobalFooter.astro';
-import { supabase } from '../lib/supabase';
-import { curateShowcaseDeals, mapDealToShowcaseCard } from '../lib/deal-showcase';
 
-let typedDeals: ReturnType<typeof mapDealToShowcaseCard>[] = [];
-try {
-  const { data: featuredData } = await supabase
-    .from('deals')
-    .select('id, origin, destination, price, airline, deal_type, score, raw_title, sent_at')
-    .not('sent_at', 'is', null)
-    .gte('score', 7)
-    .order('sent_at', { ascending: false })
-    .limit(40);
-
-  if (featuredData && featuredData.length > 0) {
-    typedDeals = curateShowcaseDeals(featuredData, { limit: 4, maxPerAirline: 1, maxPerOrigin: 1 }).map(mapDealToShowcaseCard);
-  }
-} catch (_) {}
-
-const AIRPORT_LABELS: Record<string, string> = {
-  MFE: 'McAllen (MFE)',
-  LRD: 'Laredo (LRD)',
-  HRL: 'Harlingen (HRL)',
-  BRO: 'South Padre Island (BRO)',
-  CRP: 'Corpus Christi (CRP)',
-  SAT: 'San Antonio (SAT)',
-  DFW: 'Dallas (DFW)',
-  IAH: 'Houston (IAH)',
-  AUS: 'Austin (AUS)',
-};
+const code = (Astro.url.searchParams.get('airport') ?? '').toUpperCase();
+const known = Boolean(AIRPORT_GUIDES[code]);
+const name = known ? airportName(code) : '';
+const fares = known ? ((await loadAirportFares(code)) ?? []).slice(0, 5) : [];
+const share = 'https://texascheapflights.com/';
+// Set when they were saved but the welcome email didn't send.
+const late = Astro.url.searchParams.get('email') === 'late';
 ---
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Welcome | Texas Cheap Flights</title>
-  <meta name="description" content="You're on the list. Texas Cheap Flights AI Scout will send you the best deals near your Texas airport once a week." />
-  <meta name="robots" content="noindex, nofollow" />
-  <link rel="canonical" href="https://texascheapflights.com/welcome" />
-  <meta property="og:title" content="Texas Cheap Flights — I'm on the list!" />
-  <meta property="og:description" content="Just secured my spot for Texas-first flight deals and error fares." />
-  <meta property="og:type" content="website" />
-  <meta property="og:image" content="https://texascheapflights.com/og-image.png" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content="https://texascheapflights.com/og-image.png" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✈️</text></svg>" />
-  <!-- Fonts (async — non-blocking) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preconnect" href="https://api.fontshare.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@900,700,500,300,400&display=swap" media="print" onload="this.media='all'">
-  <noscript>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap">
-    <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@900,700,500,300,400&display=swap">
-  </noscript>
-</head>
-
-<body class="bg-primary text-primary font-body selection:bg-tcf-aviation-blue/30 selection:text-tcf-ink">
-
-  <GlobalNav activePage="welcome" />
-
-  <main class="pt-32 pb-20 px-6">
-    <div class="max-w-7xl mx-auto">
-      
-      <!-- Dashboard Header -->
-      <header class="mb-16 anim-fade-up">
-        <div class="flex flex-col md:flex-row md:items-end justify-between gap-8">
-          <div>
-            <span class="label text-gold uppercase tracking-[0.3em] font-bold text-[10px] mb-4 inline-block">You're in. Here's what happens next.</span>
-            <h1 class="text-4xl md:text-6xl text-tcf-ink font-black leading-tight">
-              Your Texas deal <br/><span class="text-gold italic">alerts are live.</span>
-            </h1>
-          </div>
-          <div class="liquid-glass p-6 rounded-3xl border border-tcf-ink/10 min-w-[300px]">
-            <div class="flex items-center justify-between mb-4">
-              <span class="text-[10px] font-black uppercase tracking-widest text-tcf-ink-muted">Monitoring System</span>
-              <span class="text-[10px] font-black uppercase tracking-widest text-tcf-success">Active</span>
-            </div>
-            <div class="text-2xl font-black text-tcf-ink mb-2" id="display-airport">...</div>
-            <p class="text-[10px] text-tcf-ink-muted font-medium">The moment a sweet spot opens from here, you'll know before anyone else.</p>
-          </div>
-        </div>
-      </header>
-
-      <div class="grid lg:grid-cols-3 gap-12">
-        
-        <!-- Left Col: The Deals -->
-        <div class="lg:col-span-2 space-y-12">
-          <section hidden={typedDeals.length === 0}>
-            <div class="flex items-center justify-between mb-8">
-              <h2 class="text-2xl font-black text-tcf-ink uppercase tracking-tight">Recent Deals</h2>
-              <span class="text-[10px] font-black uppercase tracking-widest text-tcf-ink-muted">One email a week, plus rare deal alerts</span>
-            </div>
-
-            <div class="grid md:grid-cols-2 gap-6">
-              {typedDeals.map((deal) => (
-          <div class="liquid-glass group flex flex-col overflow-hidden rounded-[2.5rem] border transition-all duration-500 bg-white border-tcf-ink/10 hover:border-tcf-aviation-blue/40">
-            <div class="p-8 pb-4">
-              <div class="flex justify-between items-start mb-8">
-                <div class="p-4 rounded-2xl bg-tcf-cream text-tcf-sky-deep">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
-                </div>
-                <div class="text-right">
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-ink-muted mb-1">Origin</div>
-                  <div class="text-xl font-black text-tcf-ink">{deal.origin}</div>
-                </div>
-              </div>
-              <div class="mb-4">
-                <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-ink-muted mb-2">Destination</div>
-                <div class="text-2xl font-black text-tcf-ink break-words">{deal.dest}</div>
-              </div>
-            </div>
-            <div class="p-8 pt-0 mt-auto">
-              <div class="h-px w-full bg-tcf-ink/10 mb-6"></div>
-              <div class="flex items-end justify-between gap-4 mb-4">
-                <div>
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-sky-deep mb-2">Deal Price</div>
-                  <div class="text-3xl font-black text-tcf-sky-deep">{deal.price}</div>
-                </div>
-                {deal.average && (
-                  <div class="text-right">
-                    <div class="text-[10px] font-black uppercase tracking-[0.2em] text-tcf-ink-muted mb-2">Google average</div>
-                    <div class="text-lg font-bold text-tcf-ink-muted">{deal.average}</div>
-                  </div>
-                )}
-              </div>
-              <div class="pt-4 border-t border-tcf-ink/10 text-xs font-bold text-tcf-ink-muted">
-                {deal.percentBelow && <div class="text-tcf-ink mb-1">{deal.percentBelow}% below average</div>}
-                {deal.airline}{deal.found && ` · Found ${deal.found}`}
-              </div>
-            </div>
-          </div>
-              ))}
-            </div>
-          </section>
-
-          <!-- The Guide Callout -->
-          <section class="liquid-glass p-10 md:p-16 rounded-[4rem] border-tcf-ink/10 relative overflow-hidden group">
-            <div class="absolute -top-24 -right-24 w-64 h-64 bg-tcf-aviation-blue/10 blur-[120px] rounded-full group-hover:bg-tcf-aviation-blue/20 transition-all duration-700"></div>
-            <div class="relative z-10">
-              <span class="label text-gold uppercase tracking-[0.3em] font-bold text-[10px] mb-6 inline-block">Before Your First Alert</span>
-              <h2 class="text-3xl md:text-5xl text-tcf-ink font-black mb-6 leading-tight">Unlock the <br/><span class="text-gold">Skeptic's Masterclass.</span></h2>
-              <p class="text-tcf-ink-muted mb-10 max-w-xl leading-relaxed">
-                Most Texans overpay for flights because no one ever showed them the math. This guide does that in 10 minutes. Once you read it, every deal we send you will make sense.
-              </p>
-              <a href="/skeptics-guide" class="btn-primary px-10 py-4 inline-flex items-center gap-3">
-                See the Math
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-              </a>
-            </div>
-          </section>
-        </div>
-
-        <!-- Right Col: Checklists & Status -->
-        <div class="space-y-8">
-          <div class="liquid-glass p-8 rounded-3xl border border-tcf-ink/10">
-            <h3 class="text-sm font-black text-tcf-ink uppercase tracking-widest mb-8">Onboarding Status</h3>
-            <div class="space-y-6">
-              {[
-                { label: 'Founding Member Spot — Locked In', done: true },
-                { label: 'Routes — Live Tracking', done: true, id: 'airport-checklist-item' },
-                { label: "Skeptic's Masterclass — Unlocked", done: true },
-                { label: 'First Weekly Email — Coming Your Way', done: false },
-                { label: 'Full Platform — Launching Soon', done: false },
-              ].map(item => (
-                <div class="flex items-center gap-4">
-                  <div class={`w-5 h-5 rounded-full flex items-center justify-center border ${item.done ? 'bg-tcf-success/20 border-tcf-success/50 text-tcf-success' : 'border-tcf-ink/10 text-transparent'}`}>
-                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                  </div>
-                  <span id={item.id} class={`text-xs font-bold ${item.done ? 'text-tcf-ink-muted' : 'text-tcf-ink-muted'}`}>{item.label}</span>
-                </div>
-              ))}
-            </div>
-            <div class="mt-10 pt-8 border-t border-tcf-ink/10">
-                <p class="text-[10px] text-tcf-ink-muted uppercase tracking-widest font-black mb-4">Move Up the List</p>
-                <p class="text-xs text-tcf-ink-muted mb-6 leading-relaxed">Every share moves you 500 spots closer to full platform access. Founding members who refer friends get first access to the Dream Trip Engine.</p>
-                <div class="flex gap-4">
-                    <!-- X / Twitter -->
-                    <a id="share-twitter" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 p-3 rounded-xl bg-tcf-ink/5 border border-tcf-ink/10 text-tcf-ink hover:bg-tcf-ink/5 hover:border-tcf-aviation-blue/30 hover:text-tcf-aviation-blue transition-all duration-300 flex items-center justify-center">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 4s-.7 2.1-2 3.4c1.6 10-9.4 17.3-18 11.6 2.2.1 4.4-.6 6-2C3 15.5.5 9.6 3 5c2.2 2.6 5.6 4.1 9 4-.9-4.2 4-6.6 7-3.8 1.1 0 3-1.2 3-1.2z"/></svg>
-                    </a>
-                    <!-- LinkedIn -->
-                    <a id="share-linkedin" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 p-3 rounded-xl bg-tcf-ink/5 border border-tcf-ink/10 text-tcf-ink hover:bg-tcf-ink/5 hover:border-tcf-aviation-blue/30 hover:text-tcf-aviation-blue transition-all duration-300 flex items-center justify-center">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect width="4" height="12" x="2" y="9"/><circle cx="4" cy="4" r="2"/></svg>
-                    </a>
-                    <!-- Facebook -->
-                    <a id="share-facebook" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 p-3 rounded-xl bg-tcf-ink/5 border border-tcf-ink/10 text-tcf-ink hover:bg-tcf-ink/5 hover:border-tcf-aviation-blue/30 hover:text-tcf-aviation-blue transition-all duration-300 flex items-center justify-center">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
-                    </a>
-                </div>
-            </div>
-          </div>
-        </div>
-      </div>
+<ReadPage title="You’re on the list | Texas Cheap Flights" description="You’re signed up for Texas Cheap Flights. Here’s what happens next." path="/welcome" noindex join={false}>
+  <div class="head">
+    <div class="wrap">
+      <h1>You’re in.</h1>
+      <p class="lead">{known ? `We’ll email you the good fares from ${coveredNames(code)}.` : 'We’ll email you the good fares from your airport and the ones near it.'} That’s once a week, plus an alert when something rare comes up.</p>
     </div>
-  </main>
+  </div>
+  <div class="wrap">
+    <div class="body">
+      <section>
+        <h2>{late ? 'About your welcome email' : 'Do this now'}</h2>
+        {late ? <p>We couldn’t send it just now, but you’re on the list. You don’t need to sign up again. Check spam and promotions for the first one, just in case.</p>
+          : <p>Open the email we just sent you. If it landed in spam or promotions, move it to your inbox so you don’t miss the next one.</p>}
+        <p>If there’s nothing good near you one week, we skip that email. You didn’t do anything wrong.</p>
+      </section>
+      {fares.length > 0 && (
+        <section>
+          <h2>The latest from {name}</h2>
+          <FareList fares={fares} label={`Latest fares from ${name}`} />
+          <p><a href={`/guides/${code.toLowerCase()}`}>Read the {name} airport guide</a></p>
+        </section>
+      )}
+      <section>
+        <h2>Not sure about us yet?</h2>
+        <p>The <a href="/skeptics-guide">skeptic’s guide</a> explains where the fares come from and how we make money.</p>
+      </section>
+      <section>
+        <h2>Know someone who’d use this?</h2>
+        <p>Send them <a href={share}>texascheapflights.com</a>, or share it:</p>
+        <p class="row">
+          <button class="btn" id="copy" type="button">Copy the link</button>
+          <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(share)}`} target="_blank" rel="noopener noreferrer">Share on Facebook</a>
+        </p>
+        <p class="fine" role="status" id="copied"></p>
+      </section>
+    </div>
+  </div>
+</ReadPage>
 
-  <GlobalFooter />
-
-  <script>
-    function initializeDashboard() {
-      const urlParams = new URLSearchParams(window.location.search);
-      const email = urlParams.get('email');
-      const airport = urlParams.get('airport');
-
-      window.tcfTrack?.('signup_success', {
-        airport: airport || undefined,
-        source: 'homepage_waitlist',
-      });
-
-      const labels: Record<string, string> = {
-        MFE: 'McAllen (MFE)',
-        LRD: 'Laredo (LRD)',
-        HRL: 'Harlingen (HRL)',
-        BRO: 'South Padre Island (BRO)',
-        CRP: 'Corpus Christi (CRP)',
-        SAT: 'San Antonio (SAT)',
-        DFW: 'Dallas (DFW)',
-        IAH: 'Houston (IAH)',
-        AUS: 'Austin (AUS)',
-        AMA: 'Amarillo (AMA)',
-        LBB: 'Lubbock (LBB)',
-        ELP: 'El Paso (ELP)',
-        MAF: 'Midland (MAF)',
-        HOU: 'Houston (HOU)',
-        DAL: 'Dallas Love (DAL)'
-      };
-
-      if (email) {
-        const emailEl = document.getElementById('display-email');
-        if (emailEl) emailEl.textContent = email;
-      }
-
-      if (airport) {
-        const label = labels[airport] || airport;
-        const airportEl = document.getElementById('display-airport');
-        if (airportEl) airportEl.textContent = label;
-
-        const checklistItem = document.getElementById('airport-checklist-item');
-        if (checklistItem) checklistItem.textContent = `${label} — Live Tracking`;
-      }
-
-      // Initialize Sharing Links
-      const shareUrl = encodeURIComponent(`https://texascheapflights.com?ref=${email || 'TCF'}`);
-      const shareText = encodeURIComponent("I just secured my spot on the Texas Cheap Flights waitlist! ✈️");
-      
-      const sharePlatforms: Record<string, string> = {
-        'share-twitter': `https://twitter.com/intent/tweet?url=${shareUrl}&text=${shareText}`,
-        'share-linkedin': `https://www.linkedin.com/sharing/share-offsite/?url=${shareUrl}`,
-        'share-facebook': `https://www.facebook.com/sharer/sharer.php?u=${shareUrl}`
-      };
-
-      Object.entries(sharePlatforms).forEach(([id, href]) => {
-        const el = document.getElementById(id) as HTMLAnchorElement | null;
-        if (el) el.href = href;
-      });
-
-      // Observe animations
-      const observer = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('anim-fade-up');
-          }
-        });
-      }, { threshold: 0.1 });
-
-      document.querySelectorAll('.anim-fade-up, .liquid-glass').forEach(el => observer.observe(el));
+<script>
+  const airport = new URLSearchParams(location.search).get('airport') || undefined;
+  // The signup form leaves this mark, so a reload or a shared link isn't counted as another signup.
+  try {
+    if (sessionStorage.getItem('tcf-joined')) {
+      sessionStorage.removeItem('tcf-joined');
+      (window as any).tcfTrack?.('signup_success', { airport, source: 'homepage_waitlist' });
     }
-
-    // Run on load
-    initializeDashboard();
-  </script>
-</body>
-</html>
+  } catch { /* storage is off */ }
+  document.getElementById('copy')?.addEventListener('click', async () => {
+    const said = document.getElementById('copied')!;
+    try { await navigator.clipboard.writeText('https://texascheapflights.com/'); said.textContent = 'Copied. Paste it in a text.'; }
+    catch { said.textContent = 'Your browser blocked that. The address is texascheapflights.com.'; }
+  });
+</script>

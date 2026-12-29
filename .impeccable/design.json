@@ -1,0 +1,435 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-29T17:03:23+00:00",
+  "title": "Design System: Texas Cheap Flights",
+  "extensions": {
+    "colorMeta": {
+      "texas-gold": {
+        "role": "primary",
+        "displayName": "Texas Gold",
+        "canonical": "#d4a843",
+        "tonalRamp": [
+          "#382d14",
+          "#6e5419",
+          "#9d7824",
+          "#cd9d2f",
+          "#dab45c",
+          "#e5c98b",
+          "#efdfbb",
+          "#f8f5ec"
+        ]
+      },
+      "gold-hover": {
+        "role": "primary",
+        "displayName": "Gold Hover",
+        "canonical": "#e4bb58",
+        "tonalRamp": [
+          "#3b2f12",
+          "#745813",
+          "#a67d1b",
+          "#d8a323",
+          "#e3b953",
+          "#ebcd85",
+          "#f3e2b7",
+          "#f9f5eb"
+        ]
+      },
+      "gold-field": {
+        "role": "primary",
+        "displayName": "Gold Field",
+        "canonical": "#e0b551",
+        "tonalRamp": [
+          "#3a2e12",
+          "#725614",
+          "#a47b1d",
+          "#d5a126",
+          "#e1b755",
+          "#eacc86",
+          "#f2e1b8",
+          "#f9f5ec"
+        ]
+      },
+      "gold-light": {
+        "role": "tertiary",
+        "displayName": "Gold Light",
+        "canonical": "#ffd467",
+        "tonalRamp": [
+          "#43330a",
+          "#876100",
+          "#c18a00",
+          "#fbb400",
+          "#ffc637",
+          "#ffd771",
+          "#ffe7ab",
+          "#fcf6e9"
+        ]
+      },
+      "pale-fare": {
+        "role": "tertiary",
+        "displayName": "Pale Fare",
+        "canonical": "#fff3cf",
+        "tonalRamp": [
+          "#43350a",
+          "#876500",
+          "#c19100",
+          "#fbbd00",
+          "#ffcd37",
+          "#ffdb71",
+          "#ffeaab",
+          "#fcf7e9"
+        ]
+      },
+      "big-sky": {
+        "role": "secondary",
+        "displayName": "Big Sky",
+        "canonical": "#0369a1",
+        "tonalRamp": [
+          "#0b2e42",
+          "#025684",
+          "#047cbe",
+          "#05a1f7",
+          "#3ab7fb",
+          "#74ccfc",
+          "#ade1fd",
+          "#e9f5fb"
+        ]
+      },
+      "sky-deep": {
+        "role": "secondary",
+        "displayName": "Sky Deep",
+        "canonical": "#07507f",
+        "tonalRamp": [
+          "#0d2c40",
+          "#075080",
+          "#0a73b7",
+          "#0d96ee",
+          "#41aef5",
+          "#78c6f8",
+          "#b0ddfb",
+          "#eaf4fb"
+        ]
+      },
+      "sky-bright": {
+        "role": "secondary",
+        "displayName": "Sky Bright",
+        "canonical": "#0b76b0",
+        "tonalRamp": [
+          "#0d2e40",
+          "#08557f",
+          "#0b7ab6",
+          "#0f9fed",
+          "#42b5f3",
+          "#79cbf7",
+          "#b0e0fa",
+          "#eaf5fb"
+        ]
+      },
+      "rust": {
+        "role": "tertiary",
+        "displayName": "Rust",
+        "canonical": "#92400e",
+        "tonalRamp": [
+          "#3e210f",
+          "#7b360c",
+          "#b04d11",
+          "#e56516",
+          "#ed8748",
+          "#f3aa7d",
+          "#f8cdb3",
+          "#faf0ea"
+        ]
+      },
+      "ink-navy": {
+        "role": "neutral",
+        "displayName": "Ink Navy",
+        "canonical": "#1b2a3d",
+        "tonalRamp": [
+          "#1b2531",
+          "#29405d",
+          "#3b5c86",
+          "#4d78ae",
+          "#7496c2",
+          "#9db5d3",
+          "#c5d3e5",
+          "#eff2f6"
+        ]
+      },
+      "soft-ink": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#4a5a6c",
+        "tonalRamp": [
+          "#21262c",
+          "#374350",
+          "#4f5f73",
+          "#667c95",
+          "#889aae",
+          "#abb7c5",
+          "#cdd5dd",
+          "#f0f2f4"
+        ]
+      },
+      "cream": {
+        "role": "neutral",
+        "displayName": "Cream",
+        "canonical": "#f6efe1",
+        "tonalRamp": [
+          "#362b17",
+          "#684f1f",
+          "#95722d",
+          "#c1943a",
+          "#d1ad65",
+          "#dec592",
+          "#ecddbf",
+          "#f7f4ed"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#fffdf7",
+        "tonalRamp": [
+          "#43350a",
+          "#876500",
+          "#c19100",
+          "#fbbd00",
+          "#ffcd37",
+          "#ffdb71",
+          "#ffeaab",
+          "#fcf7e9"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "hero": {
+        "displayName": "Hero",
+        "purpose": "Homepage headline and the fare that replaces it."
+      },
+      "page-title": {
+        "displayName": "Page title",
+        "purpose": "One per page."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "Inner page headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "List items and small headings."
+      },
+      "price": {
+        "displayName": "Price",
+        "purpose": "Fares in lists and tables."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "One or two sentences under a page title."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Reading text."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Dates, airlines and notes."
+      }
+    },
+    "shadows": [
+      {
+        "name": "plane",
+        "value": "drop-shadow(0 14px 10px rgba(27,42,61,.35))",
+        "purpose": "The homepage plane only. A filter, not a box-shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "press",
+        "value": "transform .25s cubic-bezier(.2,.8,.2,1)",
+        "purpose": "Homepage buttons"
+      },
+      {
+        "name": "hover",
+        "value": "background-color .2s",
+        "purpose": "Buttons and pickers"
+      },
+      {
+        "name": "bar",
+        "value": "width 1.1s .25s cubic-bezier(.2,1,.3,1)",
+        "purpose": "The price comparison, once"
+      },
+      {
+        "name": "land",
+        "value": "opacity .25s .95s",
+        "purpose": "A fare card appears after its tile lands"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone-header",
+        "value": "560px"
+      },
+      {
+        "name": "phone",
+        "value": "760px"
+      },
+      {
+        "name": "one-column",
+        "value": "900px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one thing we want the reader to do. Names the city.",
+      "html": "<a class=\"ds-go\" href=\"#\">Email me McAllen fares</a>",
+      "css": ".ds-go{display:inline-block;border:0;cursor:pointer;background:#d4a843;color:#1b2a3d;font:600 18px/1.2 Outfit,system-ui,sans-serif;padding:18px 24px;border-radius:14px;text-decoration:none;transition:background-color .2s;}.ds-go:hover{background:#e4bb58}.ds-go:active{transform:scale(.96)}.ds-go:focus-visible{outline:3px solid #0369a1;outline-offset:3px}"
+    },
+    {
+      "name": "Quiet button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "The second choice beside a gold button.",
+      "html": "<a class=\"ds-quiet\" href=\"#\">Search Google Flights</a>",
+      "css": ".ds-quiet{display:inline-block;border:0;cursor:pointer;background:transparent;color:#1b2a3d;font:600 18px/1.2 Outfit,system-ui,sans-serif;padding:18px 24px;border-radius:14px;text-decoration:none;transition:background-color .2s;box-shadow:inset 0 0 0 2px #1b2a3d;}.ds-quiet:hover{background:#fffdf7}.ds-quiet:active{transform:scale(.96)}.ds-quiet:focus-visible{outline:3px solid #0369a1;outline-offset:3px}"
+    },
+    {
+      "name": "Button on navy",
+      "kind": "button",
+      "refersTo": "button-on-navy",
+      "description": "Used on the navy email section.",
+      "html": "<div class=\"ds-navy\"><a class=\"ds-paper\" href=\"#\">Email me El Paso fares</a></div>",
+      "css": ".ds-navy{background:#1b2a3d;padding:28px}.ds-paper{display:inline-block;border:0;cursor:pointer;background:#fffdf7;color:#1b2a3d;font:600 18px/1.2 Outfit,system-ui,sans-serif;padding:18px 24px;border-radius:14px;text-decoration:none;transition:background-color .2s;}.ds-paper:hover{background:#fff3cf}.ds-paper:active{transform:scale(.96)}.ds-paper:focus-visible{outline:3px solid #fffdf7;outline-offset:3px}"
+    },
+    {
+      "name": "Airport picker",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Gold on the hero, white on inner pages. Same arrow everywhere.",
+      "html": "<label class=\"ds-pick\">I fly from <select class=\"ds-select\"><option>Pick your airport</option><option>McAllen (MFE)</option></select></label>",
+      "css": ".ds-pick{display:flex;align-items:center;gap:16px;font:700 20px/1 Satoshi,sans-serif;color:#1b2a3d}.ds-select{appearance:none;border:0;border-radius:14px;height:58px;padding:0 50px 0 20px;font:600 18px/1 Outfit,sans-serif;color:#1b2a3d;background:#d4a843 url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231b2a3d' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 7 6 6 6-6'/%3E%3C/svg%3E\") right 18px center/18px no-repeat;cursor:pointer}.ds-select:hover{background-color:#e4bb58}.ds-select:focus-visible{outline:3px solid #0369a1;outline-offset:3px}"
+    },
+    {
+      "name": "Signup form",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Email box, button and the line that answers the usual worries.",
+      "html": "<form class=\"ds-form\"><input class=\"ds-input\" type=\"email\" aria-label=\"Your email\" placeholder=\"you@home.com\"><button class=\"ds-send\" type=\"button\">Email me McAllen fares</button><p class=\"ds-note\">One email a week, plus an alert when something rare pops up. We don’t sell your email address. Unsubscribe anytime.</p></form>",
+      "css": ".ds-form{display:flex;flex-wrap:wrap;gap:10px;background:#0369a1;padding:24px;max-width:560px}.ds-input{flex:1 1 210px;min-width:0;height:58px;border:0;border-radius:14px;padding:0 20px;background:#fffdf7;color:#1b2a3d;font:500 18px/1 Outfit,sans-serif}.ds-note{flex-basis:100%;margin:0;color:#fffdf7;font:400 15px/1.4 Outfit,sans-serif}.ds-input:focus-visible{outline:3px solid #fff;outline-offset:3px}.ds-send{display:inline-block;border:0;cursor:pointer;background:#d4a843;color:#1b2a3d;font:600 18px/1.2 Outfit,system-ui,sans-serif;padding:18px 24px;border-radius:14px;text-decoration:none;transition:background-color .2s;}.ds-send:hover{background:#e4bb58}.ds-send:active{transform:scale(.96)}.ds-send:focus-visible{outline:3px solid #fff;outline-offset:3px}"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "header-signup",
+      "description": "Inner page header with the small signup button.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\" aria-current=\"true\">Past fares</a><a href=\"#\">Airport guides</a><a href=\"#\">Blog</a><a class=\"ds-get\" href=\"#\">Get fares by email</a></nav>",
+      "css": ".ds-nav{display:flex;flex-wrap:wrap;align-items:center;gap:0 26px;background:#fffdf7;padding:18px}.ds-nav a{color:#1b2a3d;text-decoration:none;font:500 17px/1.3 Outfit,sans-serif;padding:11px 0}.ds-nav a:hover,.ds-nav [aria-current]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}.ds-nav .ds-get{margin-left:auto;background:#d4a843;font-weight:600;font-size:16px;padding:14px 18px;border-radius:12px;text-decoration:none}.ds-nav .ds-get:hover{background:#e4bb58}.ds-nav a:focus-visible{outline:3px solid #0369a1;outline-offset:3px}"
+    },
+    {
+      "name": "Fare row",
+      "kind": "custom",
+      "refersTo": "fare-row",
+      "description": "One fare in a list. The whole row is the link.",
+      "html": "<a class=\"ds-row\" href=\"#\"><span><strong>McAllen to Orlando</strong><small>Allegiant, Jan 21 to Jan 28, 2027. Found Dec 19, 2026.</small></span><b>$86</b></a>",
+      "css": ".ds-row{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:14px 0;border-block:1.5px solid rgba(27,42,61,.16);text-decoration:none;color:#1b2a3d;background:#fffdf7}.ds-row strong{display:block;font:700 20px/1.25 Satoshi,sans-serif;letter-spacing:-.02em}.ds-row small{display:block;font:400 16px/1.4 Outfit,sans-serif;color:#4a5a6c;margin-top:3px}.ds-row b{font:900 32px/1 Satoshi,sans-serif;letter-spacing:-.045em}.ds-row:hover strong{text-decoration:underline;text-underline-offset:4px}.ds-row:focus-visible{outline:3px solid #0369a1;outline-offset:3px}"
+    },
+    {
+      "name": "Fare tile",
+      "kind": "card",
+      "refersTo": "fare-tile",
+      "description": "Ticket shaped fare. Pale means under $100.",
+      "html": "<div class=\"ds-tiles\"><a class=\"ds-tile\" href=\"#\"><b>$120</b><strong>Las Vegas</strong><small>Allegiant, Jul 19</small></a><a class=\"ds-tile ds-pale\" href=\"#\"><b>$43</b><strong>Las Vegas</strong><small>Frontier, Sep 30</small></a></div>",
+      "css": ".ds-tiles{display:flex;gap:12px;background:#0369a1;padding:20px}.ds-tile{width:172px;aspect-ratio:1/.62;border-radius:16px;background:#e3b650;color:#1b2a3d;text-decoration:none;padding:10px 14px;box-sizing:border-box}.ds-pale{background:#fff3cf}.ds-tile b{display:block;font:900 48px/1 Satoshi,sans-serif;letter-spacing:-.05em}.ds-tile strong{display:block;font:700 19px/1.3 Satoshi,sans-serif}.ds-tile small{font:500 14px/1.2 Outfit,sans-serif}.ds-tile:hover,.ds-tile:focus-visible{outline:3px solid #fff}"
+    },
+    {
+      "name": "Price comparison",
+      "kind": "custom",
+      "refersTo": "price-bars",
+      "description": "Google's average beside what we found. Lengths match the numbers.",
+      "html": "<div class=\"ds-bars\"><p class=\"ds-avg\"><span>Google’s average</span><b>$200</b></p><p class=\"ds-ours\"><b>$100</b></p></div>",
+      "css": ".ds-bars{background:#e0b551;padding:24px}.ds-bars p{display:flex;align-items:center;justify-content:space-between;height:72px;margin:0;padding:0 18px;border-radius:14px;box-sizing:border-box;font:500 16px/1 Outfit,sans-serif}.ds-bars b{font:900 40px/1 Satoshi,sans-serif;letter-spacing:-.05em}.ds-avg{background:#1b2a3d;color:#fffdf7}.ds-bars .ds-ours{width:50%;margin-top:10px;background:#fff3cf;color:#1b2a3d}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Friend Who Found a Fare",
+    "overview": "Someone from home texts you: \"McAllen to Orlando. $86.\" That is the whole idea. The design says one real thing, says it big, and tells you when it might be gone. It is warm, plain and a little proud of Texas. (Eddie's pick, 2026-12-29)\n\nThe color comes from the logo and the trip itself: a gold Texas, a navy plane, a blue sky, and cream paper for reading. Sections are wide flat fields of one color, so the page feels confident without needing decoration. The heavy type does the talking, and the prices are the pictures.\n\nThere are two settings. The homepage is the loud one, with full color fields and a map of Texas built from real fares. Every other page is the quiet one, with the same type and colors on cream and paper, laid out for reading.\n\nThis replaced the dark \"Aviation Tech Luxury\" look in December 2026. Don't bring back the near black backgrounds, glass panels or neon blue.",
+    "keyCharacteristics": [
+      "One real fare said very large",
+      "Flat, full width color fields",
+      "Heavy, tight Satoshi headings with friendly Outfit text",
+      "The shape of Texas from the logo, used as the map",
+      "Gold means \"do this\" or \"this is a fare\""
+    ],
+    "rules": [
+      {
+        "name": "The Gold Means Go Rule",
+        "body": "Each screen has one solid gold button, and it is the thing we want the reader to do. A second choice gets the outlined button. The small header button is the only repeat.",
+        "section": "colors"
+      },
+      {
+        "name": "The Pale Tile Rule",
+        "body": "Pale tiles mean under $100 and nothing else.",
+        "section": "colors"
+      },
+      {
+        "name": "The Navy On Gold Rule",
+        "body": "Text on gold is always ink navy, never white.",
+        "section": "colors"
+      },
+      {
+        "name": "The Price Is The Picture Rule",
+        "body": "When a page has a real fare to lead with, the price is the largest or heaviest thing near it. Don't add a stock photo to do that job.",
+        "section": "typography"
+      },
+      {
+        "name": "The Say It Once Rule",
+        "body": "No small label above a heading. If the heading needs one, rewrite the heading.",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence Rule",
+        "body": "Headings and buttons use sentence case. Homepage headings end with a period, like a text message.",
+        "section": "typography"
+      },
+      {
+        "name": "The First Phone Screen Rule",
+        "body": "At 390px wide, a homepage visitor who picks an airport sees the fare, the email box and the button without scrolling.",
+        "section": "layout"
+      },
+      {
+        "name": "The Rows Not Boxes Rule",
+        "body": "Lists of fares, posts and facts are rows split by a thin line (1.5px, navy at 16%). Don't wrap each one in a card.",
+        "section": "layout"
+      },
+      {
+        "name": "The Only Planes Fly Rule",
+        "body": "No shadows on buttons, panels, headers, fields or the example email.",
+        "section": "elevation & depth"
+      }
+    ],
+    "dos": [
+      "Do lead with one real fare: city, price, airline and the day we found it.",
+      "Do keep one solid gold button per screen, plus the small one in the header.",
+      "Do put text on gold in ink navy (#1b2a3d).",
+      "Do use the logo's Texas for every map.",
+      "Do let motion happen once and stop, and turn it off when the visitor asks for less motion.",
+      "Do check new pages at 390px and 1440px wide before calling them done."
+    ],
+    "donts": [
+      "Don't bring back near black backgrounds, glass panels, glows or neon blue.",
+      "Don't put a small label above a heading.",
+      "Don't put fares, posts or features in grids of matching cards.",
+      "Don't use stock photos of planes, beaches or passports. Use a real fare, a map or Eddie's own photos.",
+      "Don't add countdowns, \"only 3 left\" notes or flashing badges.",
+      "Don't use emoji as icons.",
+      "Don't use pale tiles (#fff3cf) for a fare of $100 or more."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "50014cf31d6e845d0f2076b8b9531e36c2da2b5031bb4a4e7647a0d01f726b8d"
+  }
+}

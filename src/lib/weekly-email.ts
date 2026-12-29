@@ -37,14 +37,14 @@ export function pickWeeklyDeals(deals: WeeklyDeal[], subscriber: WeeklySubscribe
     return !startDate || Date.parse(startDate) >= issue.asOf + 3 * DAY;
   });
   // One row per destination: the cheapest from the airports this person follows.
-  const best = (options: WeeklyDeal[], limit: number) => {
+  const best = (options: WeeklyDeal[], limit: number, order = rank) => {
     const byDestination = new Map<string, WeeklyDeal>();
     for (const deal of options) {
       const key = deal.destination.toLowerCase();
       const known = byDestination.get(key);
       if (!known || deal.price < known.price || (deal.price === known.price && deal.sent_at > known.sent_at)) byDestination.set(key, deal);
     }
-    return [...byDestination.values()].sort(rank).slice(0, limit);
+    return [...byDestination.values()].sort(order).slice(0, limit);
   };
   if (subscriber.alert_scope === 'statewide') return { deals: best(usable, MAX_DEALS), elsewhere: false };
 
@@ -53,7 +53,9 @@ export function pickWeeklyDeals(deals: WeeklyDeal[], subscriber: WeeklySubscribe
   const nearby = usable.filter((deal) => airports.includes(deal.origin.toUpperCase()));
   // Only the comeback issue goes to people with no local deal, and it says so.
   if (!nearby.length && issue.relaunch) return { deals: best(usable, 3), elsewhere: true };
-  return { deals: best(nearby, MAX_DEALS), elsewhere: false };
+  // Their own airport leads, so it also supplies the subject line.
+  const away = (deal: WeeklyDeal) => Number(deal.origin.toUpperCase() !== home);
+  return { deals: best(nearby, MAX_DEALS, (a, b) => away(a) - away(b) || rank(a, b)), elsewhere: false };
 }
 
 export function unsubscribeUrl(token: string) {
@@ -66,7 +68,7 @@ export function buildWeeklyEmail(subscriber: WeeklySubscriber, pick: WeeklyPick,
   const [top, second] = pick.deals;
   const topAverage = googleAverage(top);
   const subject = issue.alert
-    ? `Rare deal: ${top.origin} to ${top.destination} for $${top.price}` + (topAverage ? ` (usually about $${topAverage})` : '')
+    ? `Rare deal: ${top.origin} to ${top.destination} for $${top.price}` + (topAverage ? ` (Google's average is $${topAverage})` : '')
     : issue.relaunch
     ? `We went quiet. Here's what's new, plus ${top.origin} to ${top.destination} for $${top.price}`
     : `${top.origin} to ${top.destination} for $${top.price}` + (second ? `, ${second.destination} for $${second.price}` : '');
@@ -82,8 +84,8 @@ export function buildWeeklyEmail(subscriber: WeeklySubscriber, pick: WeeklyPick,
   ];
   const changes = [
     'You get one email a week, plus a quick alert when something rare pops up.',
-    'It covers your airport and the ones near it. You can change that anytime.',
-    'You can see what most trips usually cost and how much you save.',
+    getClusterAirports(home).length > 1 ? 'It covers your airport and the ones near it. You can change that anytime.' : `It covers ${city}. You can change that anytime.`,
+    "When Google has an average price for a trip, we show it next to the fare we found.",
     'A person reviews every email before it goes out.',
   ];
 
@@ -92,11 +94,11 @@ export function buildWeeklyEmail(subscriber: WeeklySubscriber, pick: WeeklyPick,
     const { startDate, endDate } = parseTravelDateRange(deal.travel_dates);
     const dates = startDate && endDate ? `${shortDate(startDate)} to ${shortDate(endDate)}` : 'Dates vary, see link';
     const link = /^https?:\/\//i.test(deal.booking_link || '') ? deal.booking_link! : SITE + '/deal/' + deal.id;
-    const versus = average ? `Usually about $${average}. You save $${average - deal.price}.` : '';
+    const versus = average ? `Google's average: $${average}. You save $${average - deal.price}.` : '';
     return { deal, dates, link, versus, found: shortDate(deal.sent_at) };
   });
   const note = 'Prices are roundtrip and were live when we found them. '
-    + (rows.some((row) => row.versus) ? '"Usually" is the average price Google Flights gave us for that trip. ' : '')
+    + (rows.some((row) => row.versus) ? 'The averages come from Google Flights. ' : '')
     + 'Fares change fast, so check the final price and bag fees before you book.';
   const p = 'margin:0 0 14px;font-size:16px;line-height:1.6;color:#334155;';
 

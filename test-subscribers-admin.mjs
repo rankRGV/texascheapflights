@@ -30,6 +30,14 @@ test('signing up again turns emails back on and keeps the saved scope',async()=>
   reset({name:'not_found',message:'x'}); await post(m,{email:'a@b.co',airport:'dfw'});
   assert.deepEqual(log.map(l=>l[0]),['update','create']);
 });
+test('a signup that was not saved is an error, and a lost welcome email is not',async()=>{
+  const down="const q=new Proxy({},{get:(_,k)=>k==='single'?async()=>({data:null,error:new Error('down')}):()=>q});export const supabase={from:()=>q}";
+  reset(); const lost=await load("export * from './src/pages/api/subscribe'",{resend,supabase:down});
+  assert.equal((await post(lost,{email:'a@b.co',airport:'dfw'})).status,503); assert.equal(log.length,0);
+  const quiet=resend.replace("({data:{id:'1'},error:null})","({data:null,error:{message:'down'}})"); assert.notEqual(quiet,resend);
+  const r=await post(await load("export * from './src/pages/api/subscribe'",{resend:quiet,supabase}),{email:'a@b.co',airport:'dfw'});
+  assert.equal(r.status,200); assert.deepEqual(await r.json(),{success:true,subscriberRecorded:true,welcomeSent:false});
+});
 test('admin routes stay locked when no password is configured',async()=>{
   const mocks={supabase,'social-publisher':'export const publishDealToSocial=async()=>({skipped:false})'};
   const [block,social,discord]=await Promise.all(['blocklist','social-post','discord-social'].map(n=>load(`export * from './src/pages/api/admin/${n}'`,mocks)));

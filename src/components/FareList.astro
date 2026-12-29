@@ -1,0 +1,27 @@
+---
+import { airportName, cityOf, foundOn, tripDates, type FareRow } from '../lib/guide-fares';
+import { normalizeAirlineName } from '../lib/airlines';
+
+interface Props {
+  fares: FareRow[];
+  /** Show where the trip starts. Leave off when every fare is from one airport. */
+  from?: boolean;
+  label: string;
+}
+const { fares, from, label } = Astro.props;
+---
+
+<ul class="fares" aria-label={label}>
+  {fares.map((x) => {
+    const airline = normalizeAirlineName(x.airline ?? '').replace(/^unknown.*/i, '');
+    const about = [airline, tripDates(x.travel_dates)].filter(Boolean).join(', ');
+    return (
+      <li>
+        <a href={`/deal/${x.id}`}>
+          <span><strong>{from && `${airportName(x.origin)} to `}{cityOf(x.destination)}</strong><small>{about && `${about}. `}Found {foundOn(x.sent_at)}.</small></span>
+          <b>${x.price}</b>
+        </a>
+      </li>
+    );
+  })}
+</ul>

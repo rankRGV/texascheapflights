@@ -1,294 +1,60 @@
 ---
-import '../styles/global.css';
-import GlobalNav from '../components/GlobalNav.astro';
-import GlobalFooter from '../components/GlobalFooter.astro';
+import ReadPage from '../components/ReadPage.astro';
+import FareList from '../components/FareList.astro';
 import { supabase } from '../lib/supabase';
 import { normalizeAirlineName } from '../lib/airlines';
+import { airportName, cityOf, type FareRow } from '../lib/guide-fares';
+import { AIRPORT_GUIDES } from '../data/airport-guides';
+import { shortName } from '../lib/regions';
 
-// Fetch real deals from Supabase at build time
-let deals: any[] = [];
-let stats = { totalScouted: 0, avgPrice: 0, bestDeal: null as number | null, topDestination: '' };
-let availableOrigins: string[] = [];
-let availableAirlines: string[] = [];
-let lastUpdated = '';
+export const prerender = false;
 
-const originFilter = Astro.url.searchParams.get('origin')?.toUpperCase() ?? 'all';
-const airlineFilter = Astro.url.searchParams.get('airline') ?? 'all';
-const typeFilter = Astro.url.searchParams.get('type') ?? 'all';
+const from = (Astro.url.searchParams.get('origin') ?? 'all').toUpperCase();
+const airline = Astro.url.searchParams.get('airline') ?? 'all';
 
-try {
-  const { data: sentDeals } = await supabase
-    .from('deals')
-    .select('id, created_at, origin, destination, price, airline, score, deal_type, travel_dates, sent_at')
-    .not('sent_at', 'is', null)
-    .gte('score', 7)
-    .order('sent_at', { ascending: false })
-    .limit(150);
+const { data, error } = await supabase
+  .from('deals')
+  .select('id, origin, destination, price, airline, sent_at, raw_title, travel_dates')
+  .not('sent_at', 'is', null)
+  .gte('score', 7)
+  .order('sent_at', { ascending: false })
+  .limit(300);
+if (error) console.error('Past fares failed to load:', error.message);
+Astro.response.headers.set('Cache-Control', error ? 'no-store' : 'public, max-age=0, s-maxage=600, stale-while-revalidate=3600');
 
-  const allDeals = sentDeals ?? [];
-  availableOrigins = Array.from(new Set(allDeals.map(d => d.origin))).sort();
-  availableAirlines = Array.from(new Set(allDeals.map(d => normalizeAirlineName(d.airline)).filter(Boolean))).sort();
-  lastUpdated = allDeals[0]?.sent_at ? new Date(allDeals[0].sent_at).toISOString() : '';
-
-  deals = allDeals.filter((deal) => {
-    const matchesOrigin = originFilter === 'all' || deal.origin === originFilter;
-    const matchesAirline = airlineFilter === 'all' || normalizeAirlineName(deal.airline) === airlineFilter;
-    const matchesType = typeFilter === 'all' || deal.deal_type === typeFilter;
-    return matchesOrigin && matchesAirline && matchesType;
-  });
-
-  if (deals.length > 0) {
-    const priced = deals.filter(d => d.price);
-    stats.totalScouted = deals.length;
-    stats.avgPrice = priced.length > 0 ? Math.round(priced.reduce((s, d) => s + d.price, 0) / priced.length) : 0;
-    stats.bestDeal = priced.length > 0 ? Math.min(...priced.map(d => d.price)) : null;
-    // Top destination
-    const destCount: Record<string, number> = {};
-    deals.forEach(d => { destCount[d.destination] = (destCount[d.destination] || 0) + 1; });
-    stats.topDestination = Object.entries(destCount).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
-  }
-} catch (err) {
-  console.error('Failed to fetch deals for past-deals page:', err);
-}
-
-const hasDeals = deals.length > 0;
-
-function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
-function getDealAge(dateStr: string) {
-  const days = Math.floor((Date.now() - new Date(dateStr).getTime()) / (1000 * 60 * 60 * 24));
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  return `${days} days ago`;
-}
-
-function getDealTypeLabel(type: string, score: number) {
-  if (type === 'error_fare' || score >= 9) return { label: 'Error Fare', color: 'text-red-400 border-red-500/30 bg-red-500/10' };
-  if (score >= 7) return { label: 'Sweet Spot', color: 'text-amber-400 border-amber-500/30 bg-amber-500/10' };
-  return { label: 'Good Deal', color: 'text-sky-400 border-sky-500/30 bg-sky-500/10' };
-}
+const all = ((data ?? []) as FareRow[]).filter((x) => x.price > 0 && !x.raw_title?.includes('[TEST]') && !/^[A-Z]{3}$/.test(cityOf(x.destination)));
+const origins = [...new Set(all.map((x) => x.origin))].sort((a, b) => airportName(a).localeCompare(airportName(b)));
+const airlines = [...new Set(all.map((x) => normalizeAirlineName(x.airline ?? '')).filter(Boolean))].sort();
+const fares = all.filter((x) => (from === 'ALL' || x.origin === from) && (airline === 'all' || normalizeAirlineName(x.airline ?? '') === airline)).slice(0, 150);
+const filtered = from !== 'ALL' || airline !== 'all';
+const home = AIRPORT_GUIDES[from] ? from : undefined;
 ---
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Past Deals — Texas Cheap Flights | Real Deals We've Found</title>
-  <meta name="description" content="Every deal our AI Scout has found and sent to Texas subscribers. Real routes, real prices, straight from the source." />
-  <link rel="canonical" href="https://texascheapflights.com/past-deals" />
-  <meta property="og:image" content="https://texascheapflights.com/og-image.png" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Satoshi:wght@400;500;700;900&family=Outfit:wght@400;500;700&display=swap" rel="stylesheet" />
-</head>
-<body class="text-tcf-ink min-h-screen">
-
-  <GlobalNav activePage="past-deals" />
-
-  <!-- ══ HERO ══ -->
-  <section class="pt-32 pb-16 px-6 text-center relative overflow-hidden">
-    <div class="absolute inset-0 bg-gradient-to-b from-tcf-gold/5 via-transparent to-transparent pointer-events-none"></div>
-    <div class="max-w-4xl mx-auto relative z-10">
-      <span class="inline-flex items-center gap-2 text-tcf-gold-deep font-bold text-xs uppercase tracking-[0.3em] mb-6 border border-tcf-gold/30 rounded-full px-4 py-2 bg-tcf-gold/5">
-        <span class="w-2 h-2 rounded-full bg-tcf-gold animate-pulse inline-block"></span>
-        Live Deal Archive
-      </span>
-      <h1 class="text-5xl md:text-7xl font-black tracking-tight leading-[1.05] mb-6">
-        Deals You<br/>
-        <span style="color: var(--tcf-gold-deep); font-style: italic;">Might Have Missed.</span>
-      </h1>
-      <p class="text-xl text-tcf-ink-muted max-w-2xl mx-auto leading-relaxed font-body mb-4">
-        Every alert our Scout has fired — real routes, real prices, straight from Texas airports.
-        These aren't cherry-picked. This is the unfiltered feed.
-      </p>
-      <p class="text-xs text-tcf-ink-muted font-bold uppercase tracking-[0.2em] mt-8">
-        Last updated: <time datetime={lastUpdated || new Date().toISOString()}>{lastUpdated ? new Date(lastUpdated).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : 'Live'}</time>
-      </p>
-      <p class="text-sm text-tcf-ink-muted font-body">
-        Error fares typically vanish within <strong class="text-tcf-ink-muted">12–24 hours</strong>. The only way not to miss the next one is to be on the list.
-      </p>
-    </div>
-  </section>
-
-  <section class="px-6 pb-10">
-    <div class="max-w-4xl mx-auto rounded-3xl border border-tcf-ink/10 bg-tcf-ink/5 p-6 md:p-8">
-      <form method="GET" class="grid gap-4 md:grid-cols-[1fr,1fr,1fr,auto] md:items-end">
-        <label class="block">
-          <span class="block text-[10px] font-black uppercase tracking-[0.25em] text-tcf-ink-muted mb-2">Origin</span>
-          <select name="origin" class="w-full rounded-2xl border border-tcf-ink/10 bg-white px-4 py-3 text-sm text-tcf-ink focus:outline-none focus:border-tcf-gold/40">
-            <option value="all" selected={originFilter === 'all'}>All airports</option>
-            {availableOrigins.map((origin) => (
-              <option value={origin} selected={originFilter === origin}>{origin}</option>
-            ))}
-          </select>
-        </label>
-        <label class="block">
-          <span class="block text-[10px] font-black uppercase tracking-[0.25em] text-tcf-ink-muted mb-2">Airline</span>
-          <select name="airline" class="w-full rounded-2xl border border-tcf-ink/10 bg-white px-4 py-3 text-sm text-tcf-ink focus:outline-none focus:border-tcf-gold/40">
-            <option value="all" selected={airlineFilter === 'all'}>All airlines</option>
-            {availableAirlines.map((airline) => (
-              <option value={airline} selected={airlineFilter === airline}>{airline}</option>
-            ))}
-          </select>
-        </label>
-        <label class="block">
-          <span class="block text-[10px] font-black uppercase tracking-[0.25em] text-tcf-ink-muted mb-2">Deal type</span>
-          <select name="type" class="w-full rounded-2xl border border-tcf-ink/10 bg-white px-4 py-3 text-sm text-tcf-ink focus:outline-none focus:border-tcf-gold/40">
-            <option value="all" selected={typeFilter === 'all'}>All sent deals</option>
-            <option value="error_fare" selected={typeFilter === 'error_fare'}>Error fares</option>
-            <option value="sale" selected={typeFilter === 'sale'}>Sales / sweet spots</option>
-          </select>
-        </label>
-        <div class="flex gap-3">
-          <button type="submit" class="btn-primary whitespace-nowrap">Apply Filters</button>
-          <a href="/past-deals" class="inline-flex items-center justify-center rounded-2xl border border-tcf-ink/10 px-5 py-3 text-xs font-black uppercase tracking-[0.2em] text-tcf-ink-muted no-underline hover:text-tcf-ink hover:border-tcf-ink/10 transition-colors">Reset</a>
-        </div>
+<ReadPage
+  title="Past Fares: Cheap Flights We’ve Found From Texas"
+  description="Look through the cheap flights we’ve found from Texas airports, with the price, airline, travel dates and the day we found each one."
+  path="/past-deals"
+  active="fares"
+  airport={home}
+  joinHeading="Want the next ones while they’re live?"
+>
+  <div class="head">
+    <div class="wrap">
+      <h1>Fares we’ve found</h1>
+      <p class="lead">These are round trips from Texas airports, newest first. Most of the older ones are gone, but they’ll show you what a good price looks like from your airport.</p>
+      <form method="get" class="filter">
+        <label>From<select name="origin"><option value="all">Any airport</option>{origins.map((code) => <option value={code} selected={from === code}>{airportName(code)}</option>)}</select></label>
+        <label>Airline<select name="airline"><option value="all">Any airline</option>{airlines.map((name) => <option value={name} selected={airline === name}>{name}</option>)}</select></label>
+        <button class="btn">Show fares</button>
+        {filtered && <a href="/past-deals">Show all</a>}
       </form>
+      <p class="lead">Want the next one while it’s live? <a href={home ? `/?airport=${home}#waitlist` : '/#waitlist'} data-tcf-event="cta_clicked" data-tcf-location="past_fares_top" data-airport={home}>{home ? `Get ${shortName(home)} fares by email` : 'Get fares by email'}</a></p>
     </div>
-  </section>
-
-  <!-- ══ STATS STRIP ══ -->
-  {hasDeals && (
-    <section class="px-6 pb-12">
-      <div class="max-w-4xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div class="rounded-2xl border border-tcf-ink/10 bg-tcf-ink/5 p-6 text-center">
-          <p class="text-4xl font-black text-tcf-ink mb-1">{stats.totalScouted}</p>
-          <p class="text-xs text-tcf-ink-muted uppercase tracking-widest font-bold">Deals Scouted</p>
-        </div>
-        {stats.bestDeal && (
-          <div class="rounded-2xl border border-tcf-gold/20 bg-tcf-gold/5 p-6 text-center">
-            <p class="text-4xl font-black text-tcf-gold-deep mb-1">${stats.bestDeal}</p>
-            <p class="text-xs text-tcf-ink-muted uppercase tracking-widest font-bold">Lowest Price Found</p>
-          </div>
-        )}
-        {stats.avgPrice > 0 && (
-          <div class="rounded-2xl border border-tcf-ink/10 bg-tcf-ink/5 p-6 text-center">
-            <p class="text-4xl font-black text-tcf-ink mb-1">${stats.avgPrice}</p>
-            <p class="text-xs text-tcf-ink-muted uppercase tracking-widest font-bold">Avg Deal Price</p>
-          </div>
-        )}
-        {stats.topDestination && (
-          <div class="rounded-2xl border border-sky-500/20 bg-sky-500/5 p-6 text-center">
-            <p class="text-2xl font-black text-sky-400 mb-1">{stats.topDestination}</p>
-            <p class="text-xs text-tcf-ink-muted uppercase tracking-widest font-bold">Most Recurring</p>
-          </div>
-        )}
-      </div>
-    </section>
-  )}
-
-  <!-- ══ DEALS GRID ══ -->
-  <section class="px-6 pb-24">
-    <div class="max-w-4xl mx-auto">
-
-      {hasDeals ? (
-        <div class="grid gap-4">
-          {deals.map((deal) => {
-            const badge = getDealTypeLabel(deal.deal_type, deal.score);
-            const dealDate = deal.sent_at || deal.created_at;
-            const age = getDealAge(dealDate);
-            const isRecent = new Date(dealDate).getTime() > Date.now() - 48 * 60 * 60 * 1000;
-            return (
-              <div class={`relative rounded-2xl border p-6 md:p-8 transition-all duration-300 group ${isRecent ? 'border-tcf-gold/30 bg-tcf-gold/5 hover:border-tcf-gold/50' : 'border-tcf-ink/10 bg-tcf-ink/5 hover:border-tcf-ink/10 hover:bg-tcf-ink/5'}`}>
-                {isRecent && (
-                  <span class="absolute top-4 right-4 text-xs font-bold text-tcf-gold-deep bg-tcf-gold/10 border border-tcf-gold/30 rounded-full px-3 py-1 uppercase tracking-wider">
-                    ⚡ Recent
-                  </span>
-                )}
-                <div class="flex flex-col md:flex-row md:items-center gap-4 md:gap-8">
-                  <div class="flex-1">
-                    <div class="flex items-center gap-3 mb-2">
-                      <span class={`text-xs font-bold uppercase tracking-wider px-2 py-1 rounded-full border ${badge.color}`}>{badge.label}</span>
-                      <span class="text-xs text-tcf-ink-muted">{age}</span>
-                    </div>
-                    <h3 class="text-2xl md:text-3xl font-black text-tcf-ink tracking-tight leading-tight mb-1 group-hover:text-tcf-gold-deep transition-colors">
-                      <a href={`/deal/${deal.id}`} class="no-underline text-inherit">{deal.origin} <span class="text-tcf-ink-muted font-normal">→</span> {deal.destination}</a>
-                    </h3>
-                    <p class="text-sm text-tcf-ink-muted">
-                      {deal.airline && <span class="text-tcf-ink-muted font-medium">{normalizeAirlineName(deal.airline)}</span>}
-                      {deal.travel_dates && <span class="text-tcf-ink-muted"> · {deal.travel_dates}</span>}
-                    </p>
-                  </div>
-
-                  <div class="text-left md:text-right shrink-0">
-                    {deal.price ? (
-                      <div>
-                        <p class="text-4xl md:text-5xl font-black text-tcf-ink leading-none mb-1">${deal.price}</p>
-                        <p class="text-xs text-tcf-ink-muted uppercase tracking-wider">Roundtrip</p>
-                      </div>
-                    ) : (
-                      <p class="text-tcf-ink-muted text-sm italic">Points Deal</p>
-                    )}
-                  </div>
-
-                  {deal.score && (
-                    <div class="shrink-0 text-center">
-                      <div class={`w-14 h-14 rounded-xl flex items-center justify-center font-black text-xl border ${deal.score >= 9 ? 'border-red-500/30 bg-red-500/10 text-red-400' : deal.score >= 7 ? 'border-amber-500/30 bg-amber-500/10 text-amber-400' : 'border-tcf-ink/10 bg-tcf-ink/5 text-tcf-ink-muted'}`}>
-                        {deal.score}
-                      </div>
-                      <p class="text-xs text-tcf-ink-muted mt-1 uppercase tracking-wider">Score</p>
-                    </div>
-                  )}
-                </div>
-
-                <div class="mt-4 pt-4 border-t border-tcf-ink/10 flex items-center justify-between">
-                  <div class="flex items-center gap-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={deal.sent_at ? "#f5c842" : "#94a3b8"} stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-tcf-ink-muted">
-                      {deal.sent_at ? 'Alert dispatched to Founding Members' : 'Scouted by AI intelligence'}
-                    </span>
-                  </div>
-                  <span class="text-[10px] text-tcf-ink-muted font-bold uppercase tracking-widest">{formatDate(dealDate)}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div class="text-center py-24">
-          <div class="w-20 h-20 rounded-2xl bg-tcf-gold/10 border border-tcf-gold/20 flex items-center justify-center mx-auto mb-8">
-            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--tcf-gold)" stroke-width="2"><path d="M2 22h20"/><path d="M6.36 17.4 4 17l-2-4 1.1-.55L5.05 15l4.44.75L10.5 11l4.44.75L14.5 17h1l5.5-5.5L22 13l-4 4 2 4h-1.5l-2.5-4-3.5-1.5h-2L6.36 17.4z"/></svg>
-          </div>
-          <h2 class="text-3xl font-black mb-4 text-tcf-ink">The Scout is warming up.</h2>
-          <p class="text-tcf-ink-muted max-w-lg mx-auto font-body text-lg leading-relaxed mb-8">
-            Our AI is scanning Texas airports right now. The first deals will appear here the moment we find something worth sending.
-            <strong class="text-tcf-ink block mt-3">Don't be the person who finds out about it too late.</strong>
-          </p>
-          <a href="/#waitlist" class="btn-primary">
-            Get on the list first &rarr;
-          </a>
-        </div>
-      )}
-    </div>
-  </section>
-
-  <!-- ══ CTA STRIP ══ -->
-  <section class="px-6 pb-24">
-    <div class="max-w-4xl mx-auto rounded-3xl border border-tcf-gold/20 bg-gradient-to-br from-tcf-gold/10 via-tcf-navy-mid/30 to-transparent p-12 text-center relative overflow-hidden">
-      <div class="absolute inset-0 bg-gradient-to-b from-tcf-gold/5 to-transparent pointer-events-none rounded-3xl"></div>
-      <div class="relative z-10">
-        <h2 class="text-4xl md:text-5xl font-black mb-4 leading-tight">
-          These deals won't<br/>
-          <span style="color: var(--tcf-gold-deep); font-style: italic;">wait for you.</span>
-        </h2>
-        <p class="text-tcf-ink-muted max-w-lg mx-auto font-body text-lg leading-relaxed mb-8">
-          Error fares close in hours. The subscribers who got these deals didn't find them by searching Kayak.
-          They got an alert the moment we did.
-        </p>
-        <a href="/#waitlist" class="btn-primary">
-          Alert Me When the Next Deal Drops &rarr;
-        </a>
-        <p class="text-xs text-tcf-ink-muted mt-4 font-body">Free. No credit card. Unsubscribe anytime.</p>
-      </div>
-    </div>
-  </section>
-
-  <GlobalFooter />
-
-</body>
-</html>
+  </div>
+  <div class="wrap wide">
+    {error ? <p>Our fares aren’t loading right now. Please try again in a few minutes.</p>
+      : fares.length === 0 ? <p>We don’t have a recent fare that matches. Try another airport or airline.</p>
+      : <FareList fares={fares} from label="Fares we’ve found" />}
+    {from !== 'ALL' && origins.includes(from) && <p class="after"><a href={`/deals/from/${from.toLowerCase()}`}>See everything from {airportName(from)}</a></p>}
+  </div>
+</ReadPage>

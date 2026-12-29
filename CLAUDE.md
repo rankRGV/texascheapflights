@@ -26,7 +26,9 @@ The following skills are available globally and should be loaded before doing an
 
 ## Project Overview
 
-Texas Cheap Flights (`texascheapflights.com`) — An AI-powered deal alert system for Texas travelers. Monitors RSS feeds, Google Flights (SerpAPI), and email webhooks for error fares and award sweet spots departing from Texas airports. Features a "Regional Moat" strategy with 16 dedicated airport guides and a centralized intelligence hub.
+Texas Cheap Flights (`texascheapflights.com`) emails people good fares from their own Texas airport. It's free.
+
+**Before changing any page, email or copy, read `PRODUCT.md` (who it's for, what we can claim, voice) and `DESIGN.md` (colors, type, components).** If another file disagrees with them, they win. `PROJECT_SUMMARY.md` and `blueprint.md` are old and use wording we no longer use.
 
 ## Tech Stack
 
@@ -47,19 +49,16 @@ Texas Cheap Flights (`texascheapflights.com`) — An AI-powered deal alert syste
 - `src/pages/api/ingest.ts` — Email webhook handler
 - `src/pages/api/subscribe.ts` — Waitlist signup
 - `src/pages/api/update-preferences.ts` — User preferences backend API
-- `src/pages/manage-subscription.astro` — Token-gated User Preference Center
-- `src/components/GlobalNav.astro` — Global navigation with Regional Hub dropdown
-- `src/components/GlobalFooter.astro` — Standardized site-wide footer
-- `src/pages/guides/index.astro` — Regional Intelligence Hub
+- `src/pages/manage-subscription.astro` — Email settings, opened with a private link. Never load analytics here.
+- `src/lib/regions.ts` — Which airports count as nearby
+- `src/lib/weekly-email.ts` — Weekly email and rare fare alert
+- `src/pages/index.astro`, `src/scripts/home.js`, `src/styles/home.css` — Homepage
+- `src/components/ReadPage.astro`, `src/styles/read.css` — Frame for every other public page
+- `src/data/airport-guides.ts`, `src/data/blog.ts` — Guide and blog content
 
 ## Design System
 
-Dark "Aviation Tech Luxury" theme:
-- Navy Deep: `#050a14`
-- Texas Gold: `#d4a843`
-- Aviation Blue: `#0ea5e9`
-- Fonts: Satoshi (headings), Outfit (body)
-- Components: `GlobalNav`, `GlobalFooter`, `AirportGuide`
+See `DESIGN.md`. `GlobalNav`, `GlobalFooter` and `global.css` are only for the admin pages.
 
 ## Agent Reminders
 

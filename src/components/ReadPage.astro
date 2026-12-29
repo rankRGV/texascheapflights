@@ -1,0 +1,83 @@
+---
+import '../styles/read.css';
+import Analytics from './Analytics.astro';
+import { shortName } from '../lib/regions';
+
+interface Props {
+  title: string;
+  description: string;
+  path: string;
+  active?: 'fares' | 'guides' | 'blog' | 'skeptic';
+  type?: 'website' | 'article';
+  image?: string;
+  jsonLd?: unknown;
+  noindex?: boolean;
+  /** Airport to preselect on the signup form. */
+  airport?: string;
+  joinHeading?: string;
+  /** Turn off on pages for people who already signed up. */
+  join?: boolean;
+  /** Must be off on any page whose address holds a private code. */
+  analytics?: boolean;
+}
+const {
+  title, description, path, active, type = 'website', image = '/og-image.png', jsonLd, noindex, airport,
+  joinHeading = 'Want these in your inbox?', join = true, analytics = true,
+} = Astro.props;
+const SITE = 'https://texascheapflights.com';
+const signup = airport ? `/?airport=${airport}#waitlist` : '/#waitlist';
+const current = (name: string) => (active === name ? 'true' : undefined);
+---
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  {noindex && <meta name="robots" content="noindex, nofollow" />}
+  {!analytics && <meta name="referrer" content="no-referrer" />}
+  <meta name="theme-color" content="#fffdf7" />
+  <link rel="canonical" href={SITE + path} />
+  <meta property="og:type" content={type} />
+  <meta property="og:url" content={SITE + path} />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:image" content={SITE + image} />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="/favicon.png" />
+  <link rel="preload" href="/fonts/satoshi.woff2" as="font" type="font/woff2" crossorigin />
+  {jsonLd && <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />}
+</head>
+<body>
+{analytics && <Analytics />}
+<a class="skip" href="#main">Skip to the page</a>
+<header class="wrap site">
+  <a href="/"><img src="/logo-light.svg" alt="Texas Cheap Flights" width="160" height="50" /></a>
+  <nav aria-label="Main">
+    <a href="/past-deals" aria-current={current('fares')}>Past fares</a>
+    <a href="/guides" aria-current={current('guides')}>Airport guides</a>
+    <a href="/blog" aria-current={current('blog')}>Blog</a>
+  </nav>
+  {join && <a class="btn get" href={signup} data-tcf-event="cta_clicked" data-tcf-location="header" data-airport={airport}>Get fares by email</a>}
+</header>
+<main id="main"><slot /></main>
+{join && (
+  <section class="join">
+    <div class="wrap">
+      <h2>{joinHeading}</h2>
+      <p>{airport ? 'We’ll' : 'Pick your airport and we’ll'} email you the good fares once a week. It’s free.</p>
+      <a class="btn" href={signup} data-tcf-event="cta_clicked" data-tcf-location={`${active ?? 'other'}_page`} data-airport={airport}>{airport ? `Email me ${shortName(airport)} fares` : 'Pick my airport'}</a>
+    </div>
+  </section>
+)}
+<footer class="foot">
+  <div class="wrap">
+    <img src="/logo.svg" alt="Texas Cheap Flights" width="1280" height="400" loading="lazy" />
+    <nav aria-label="Footer"><a href="/past-deals">Past fares</a><a href="/guides">Airport guides</a><a href="/blog">Blog</a><a href="/skeptics-guide" aria-current={current('skeptic')}>Skeptic’s guide</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+    <p>© {new Date().getFullYear()} Texas Cheap Flights. Local SEO by <a href="https://rankrgv.com/" target="_blank" rel="noopener">RankRGV</a></p>
+  </div>
+</footer>
+</body>
+</html>

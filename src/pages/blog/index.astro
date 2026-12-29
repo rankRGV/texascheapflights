@@ -1,139 +1,35 @@
 ---
-import '../../styles/global.css';
-import GlobalNav from '../../components/GlobalNav.astro';
-import GlobalFooter from '../../components/GlobalFooter.astro';
+import ReadPage from '../../components/ReadPage.astro';
 import { publishedBlogPosts } from '../../data/blog';
 
 export const prerender = true;
 
-const title = 'Texas Cheap Flights Blog — Flight Deal Strategy for Texas Travelers';
-const description = 'Texas-specific flight deal guides for regional airports, Google Flights verification, and practical travel hedging from Texas Cheap Flights.';
-const featuredPost = publishedBlogPosts[0];
-const secondaryPosts = publishedBlogPosts.slice(1);
-
+const title = 'Texas Cheap Flights Blog: Fares, Airports and Trips';
+const description = 'Which Texas airport is cheaper, when the drive is worth it, and how we booked our own trips. Written with real fares we’ve found from Texas.';
+const [first, ...rest] = publishedBlogPosts;
+const SITE = 'https://texascheapflights.com';
 const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'Blog',
-  name: 'Texas Cheap Flights Blog',
-  url: 'https://texascheapflights.com/blog',
-  description,
-  publisher: {
-    '@type': 'Organization',
-    name: 'Texas Cheap Flights',
-    url: 'https://texascheapflights.com',
-    logo: {
-      '@type': 'ImageObject',
-      url: 'https://texascheapflights.com/logo-light.png',
-    },
-  },
+  '@context': 'https://schema.org', '@type': 'Blog', name: 'Texas Cheap Flights Blog', url: `${SITE}/blog`, description,
+  publisher: { '@type': 'Organization', name: 'Texas Cheap Flights', url: SITE, logo: { '@type': 'ImageObject', url: `${SITE}/logo-light.png` } },
   blogPost: publishedBlogPosts.map((post) => ({
-    '@type': 'BlogPosting',
-    headline: post.title,
-    description: post.description,
-    url: `https://texascheapflights.com/blog/${post.slug}`,
-    datePublished: post.publishedAt,
-    dateModified: post.updatedAt || post.publishedAt,
+    '@type': 'BlogPosting', headline: post.title, description: post.description, url: `${SITE}/blog/${post.slug}`,
+    datePublished: post.publishedAt, dateModified: post.updatedAt || post.publishedAt,
   })),
 };
 ---
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{title}</title>
-  <meta name="description" content={description} />
-  <link rel="canonical" href="https://texascheapflights.com/blog" />
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content={title} />
-  <meta property="og:description" content={description} />
-  <meta property="og:image" content="https://texascheapflights.com/og-image.png" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Satoshi:wght@400;500;700;900&family=Outfit:wght@400;500;700&display=swap" rel="stylesheet" />
-</head>
-<body class="text-tcf-ink min-h-screen">
-  <GlobalNav activePage="blog" />
-
-  <main>
-    <section class="relative overflow-hidden px-6 pt-36 pb-16">
-      <div class="absolute inset-0 hero-gradient opacity-80 pointer-events-none"></div>
-      <div class="absolute inset-0 starfield"></div>
-      <div class="relative z-10 max-w-6xl mx-auto">
-        <div class="max-w-3xl">
-          <p class="badge-gold mb-6 inline-flex">Texas flight intelligence</p>
-          <h1 class="text-5xl md:text-7xl font-black tracking-tight leading-[1.02] mb-6">
-            Practical cheap flight strategy for Texas travelers.
-          </h1>
-          <p class="text-lg md:text-xl text-tcf-ink-muted font-body leading-relaxed">
-            Airport-specific guides, Google Flights verification steps, and deal hunting playbooks built around how Texans actually fly.
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <section class="px-6 pb-24">
-      <div class="max-w-6xl mx-auto grid lg:grid-cols-[1.2fr,0.8fr] gap-6">
-        <a href={`/blog/${featuredPost.slug}`} class="group rounded-[2rem] border border-tcf-gold/20 bg-tcf-gold/5 p-7 md:p-10 no-underline transition-all duration-300 hover:border-tcf-gold/50 hover:bg-tcf-gold/10">
-          <div class="flex flex-wrap items-center gap-3 mb-8">
-            <span class="text-[10px] font-black uppercase tracking-[0.25em] text-tcf-gold-deep">{featuredPost.heroLabel}</span>
-            <span class="h-1 w-1 rounded-full bg-slate-600"></span>
-            <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-tcf-ink-muted">{featuredPost.readingMinutes} min read</span>
-          </div>
-          <h2 class="text-4xl md:text-5xl font-black text-tcf-ink tracking-tight mb-5 group-hover:text-tcf-gold-deep transition-colors">
-            {featuredPost.title}
-          </h2>
-          <p class="text-tcf-ink-muted font-body leading-relaxed max-w-2xl mb-8">{featuredPost.description}</p>
-          <div class="flex flex-wrap gap-2">
-            {featuredPost.primaryAirportCodes.map((code) => (
-              <span class="rounded-full border border-tcf-ink/10 bg-tcf-ink/5 px-3 py-1 text-xs font-black text-tcf-ink-muted">{code}</span>
-            ))}
-          </div>
-        </a>
-
-        <div class="grid gap-6">
-          {secondaryPosts.map((post) => (
-            <a href={`/blog/${post.slug}`} class="group rounded-[2rem] border border-tcf-ink/10 bg-tcf-ink/5 p-7 no-underline transition-all duration-300 hover:border-tcf-ink/10 hover:bg-tcf-ink/5">
-              <div class="flex items-center justify-between gap-4 mb-5">
-                <span class="text-[10px] font-black uppercase tracking-[0.25em] text-tcf-gold-deep">{post.category}</span>
-                <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-tcf-ink-muted">{post.readingMinutes} min</span>
-              </div>
-              <h2 class="text-2xl font-black text-tcf-ink mb-3 group-hover:text-tcf-gold-deep transition-colors">{post.title}</h2>
-              <p class="text-sm text-tcf-ink-muted font-body leading-relaxed">{post.description}</p>
-            </a>
-          ))}
-        </div>
-      </div>
-    </section>
-
-    <section class="light-section px-6 py-20">
-      <div class="max-w-6xl mx-auto grid md:grid-cols-[0.75fr,1.25fr] gap-10 items-start">
-        <div>
-          <p class="text-[10px] font-black uppercase tracking-[0.3em] text-tcf-gold-deep mb-4">Content roadmap</p>
-          <h2 class="text-3xl md:text-4xl font-black mb-4">The blog should reinforce the airport moat.</h2>
-          <p class="font-body text-tcf-ink-muted leading-relaxed">
-            Best next posts are not generic destination listicles. They should answer Texas-origin search intent and route readers into the airport guides, deal archive, and waitlist.
-          </p>
-        </div>
-        <div class="grid sm:grid-cols-2 gap-4">
-          {[
-            'Cheap flights from McAllen: when MFE beats bigger airports',
-            'Harlingen vs Brownsville vs McAllen for cheap flights',
-            'Best months to find cheap flights from Texas to Cancun',
-            'DFW vs IAH for international flight deals',
-          ].map((topic) => (
-            <div class="rounded-2xl border border-slate-200 bg-white p-5">
-              <p class="text-sm font-black text-slate-900 leading-snug">{topic}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <GlobalFooter />
-</body>
-</html>
+<ReadPage title={title} description={description} path="/blog" active="blog" jsonLd={jsonLd}>
+  <div class="head">
+    <div class="wrap">
+      <h1>The blog</h1>
+      <p class="lead">Which airport is cheaper, when the drive is worth it, and how we booked our own trips. The prices are real fares we’ve found from Texas.</p>
+    </div>
+  </div>
+  <div class="wrap posts">
+    <a class="top" href={`/blog/${first.slug}`}>
+      <div><h2>{first.title}</h2><p>{first.description}</p></div>
+      {first.heroImage && <img src={first.heroImage.src} alt={first.heroImage.alt} loading="eager" decoding="async" />}
+    </a>
+    {rest.map((post) => <a href={`/blog/${post.slug}`}><h2>{post.title}</h2><p>{post.description}</p></a>)}
+  </div>
+</ReadPage>

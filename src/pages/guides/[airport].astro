@@ -1,0 +1,84 @@
+---
+import ReadPage from '../../components/ReadPage.astro';
+import TexasMap from '../../components/TexasMap.astro';
+import { AIRPORT_GUIDES, CHECKED } from '../../data/airport-guides';
+import { loadGuideFares } from '../../lib/guide-fares';
+
+export const prerender = false;
+
+const slug = Astro.params.airport ?? '';
+const guide = AIRPORT_GUIDES[slug.toUpperCase()];
+if (!guide) return new Response('Not found', { status: 404 });
+if (slug !== slug.toLowerCase()) return Astro.redirect(`/guides/${slug.toLowerCase()}`, 301);
+
+const { code, city, airport, intro, nonstops, routesNote, drive, parking, parkingNote, site, parkingUrl } = guide;
+const fares = await loadGuideFares(code);
+Astro.response.headers.set('Cache-Control', fares ? 'public, max-age=0, s-maxage=600, stale-while-revalidate=3600' : 'no-store');
+
+// Two Houston and two Dallas airports share a city name, so those pages lead with the airport.
+const name = { IAH: 'Houston Bush', HOU: 'Houston Hobby', DFW: 'DFW', DAL: 'Dallas Love Field' }[code] ?? city;
+const best = fares?.[0];
+const title = `${name} Airport Guide${name === code ? '' : ` (${code})`}: Cheap Fares, Airlines and Parking`;
+const description = `${best ? `The lowest fare we’ve found from ${name} is $${best.low} round trip to ${best.to}. ` : ''}See past prices, which airlines fly nonstop, and what parking costs.`;
+---
+
+<ReadPage title={title} description={description} path={`/guides/${code.toLowerCase()}`} active="guides" airport={code} joinHeading={`Want the next good fare from ${name}?`}>
+  <div class="head">
+    <div class="wrap withmap">
+      <div>
+      <a class="crumb" href="/guides">All airport guides</a>
+      <h1>Flying from {name}</h1>
+      <p class="meta">{airport} ({code})</p>
+      {intro.map((text) => <p class="lead">{text}</p>)}
+      <a class="btn" href={`/?airport=${code}#waitlist`} data-tcf-event="cta_clicked" data-tcf-location="guide_top" data-airport={code}>Email me {name} fares</a>
+      </div>
+      <TexasMap codes={[code]} />
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="body">
+      <section>
+        <h2>The lowest fares we’ve found</h2>
+        {fares === null && <p>Our fares aren’t loading right now. Try <a href={`/deals/from/${code.toLowerCase()}`}>the {name} fares page</a>.</p>}
+        {fares?.length === 0 && <p>Nothing good enough yet. We’ll keep looking.</p>}
+        {fares && fares.length > 0 && (
+          <Fragment>
+            <table>
+              <thead><tr><th scope="col">Round trip to</th><th scope="col" class="num">Usually</th><th scope="col" class="num">Lowest</th></tr></thead>
+              <tbody>
+                {fares.map((x) => (
+                  <tr>
+                    <td><a href={`/deal/${x.id}`}>{x.to}</a><small>{x.airline}, found {x.found}</small></td>
+                    <td class="num">{x.middle === null ? '' : `$${x.middle}`}</td>
+                    <td class="num"><b>${x.low}</b></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p class="fine">These are past prices, so most are gone. “Usually” is the middle price of the fares we’ve found for that trip. Bags and seats can cost extra.</p>
+            <p><a href={`/deals/from/${code.toLowerCase()}`}>See everything we’ve found from {name}</a></p>
+          </Fragment>
+        )}
+      </section>
+
+      <section>
+        <h2>Who flies nonstop</h2>
+        <dl class="air">{nonstops.map(([airline, to]) => <div><dt>{airline}</dt><dd>{to}</dd></div>)}</dl>
+        <p class="fine">{routesNote} Checked {CHECKED}. Airlines change routes often, so confirm on <a href={site}>the airport’s site</a>.</p>
+      </section>
+
+      <section>
+        <h2>Should you drive to another airport?</h2>
+        {drive.map((html) => <p set:html={html} />)}
+      </section>
+
+      <section>
+        <h2>Parking</h2>
+        {parking && <table><tbody>{parking.map(([lot, price]) => <tr><td>{lot}</td><td class="num">{price}</td></tr>)}</tbody></table>}
+        <p>{parkingNote}</p>
+        <p class="fine">{parking ? `Prices checked ${CHECKED}. ` : ''}<a href={parkingUrl ?? site}>{parkingUrl ? 'See the airport’s parking page' : 'See the airport’s site'}</a></p>
+      </section>
+    </div>
+  </div>
+</ReadPage>

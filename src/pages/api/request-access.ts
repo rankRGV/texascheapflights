@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { Resend } from 'resend';
 import { supabase } from '../../lib/supabase';
+import { accountEmail } from '../../lib/account-email';
 
 export const POST: APIRoute = async ({ request }) => {
     try {
@@ -33,18 +34,13 @@ export const POST: APIRoute = async ({ request }) => {
         await resend.emails.send({
             from: 'Texas Cheap Flights <waitlist@texascheapflights.com>',
             to: data.email,
-            subject: "✈️ Your Access Link: Texas Cheap Flights",
-            html: `
-        <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b;">
-          <h2>Access Your Settings</h2>
-          <p>Click the button below to manage your flight alert preferences and home airport.</p>
-          <div style="text-align: center; margin: 32px 0;">
-            <a href="${magicLink}" style="background-color: #d4a843; color: #050a14; padding: 16px 32px; border-radius: 8px; text-decoration: none; font-weight: 800; text-transform: uppercase;">Manage My Subscription</a>
-          </div>
-          <p style="font-size: 13px; color: #64748b;">If the button doesn't work, copy and paste this link into your browser:</p>
-          <p style="font-size: 12px; word-break: break-all; color: #0ea5e9;">${magicLink}</p>
-        </div>
-      `
+            subject: 'Your Texas Cheap Flights settings link',
+            html: accountEmail(`
+              <h1 style="margin:0 0 18px;font-size:26px;line-height:1.2;color:#1b2a3d;">Here's your link.</h1>
+              <p>Use it to change your airport, your settings, or stop the emails.</p>
+              <p style="margin:26px 0;"><a href="${magicLink}" style="display:inline-block;background:#d4a843;color:#1b2a3d;padding:16px 24px;border-radius:12px;text-decoration:none;font-weight:bold;">Open my settings</a></p>
+              <p style="font-size:14px;word-break:break-all;">If the button doesn't work, paste this into your browser: ${magicLink}</p>`,
+              "Someone asked for this link at texascheapflights.com. If it wasn't you, you can ignore this email. Don't forward it, because anyone with the link can change your settings.")
         });
 
         return new Response(JSON.stringify({ success: true, message: 'If you are a subscriber, a link is on its way.' }), {

@@ -36,6 +36,9 @@ export async function GET() {
     '/guides/sat',
     '/guides/hou',
     '/guides/dal',
+    '/guides/tyr',
+    '/guides/ggg',
+    '/guides/abi',
   ];
 
   // Hub pages (one per TX airport)

@@ -24,12 +24,20 @@ test('each subscriber only gets deals for their area, price limit and future dat
   assert.equal(back.elsewhere,true); assert.equal(back.deals.length,3);
 });
 
+test('airport groups go both ways, and your own airport leads the email',async()=>{
+  const {getClusterAirports,AIRPORT_NAMES}=await load("export * from './src/lib/regions'",{});
+  for(const a in AIRPORT_NAMES) for(const b of getClusterAirports(a)) assert.ok(AIRPORT_NAMES[b]&&getClusterAirports(b).includes(a),`${a} ${b}`);
+  assert.deepEqual(getClusterAirports('ELP'),['ELP']); assert.ok(getClusterAirports('ABI').includes('DFW')); assert.ok(!getClusterAirports('ABI').includes('LRD'));
+  const pick=lib.pickWeeklyDeals([deal('near','HRL','Austin',60,{score:10}),deal('home','MFE','Orlando',90)],sub('a','MFE'),issue);
+  assert.deepEqual(pick.deals.map(d=>d.id),['home','near']); assert.match(lib.buildWeeklyEmail(sub('a','MFE'),pick,issue).subject,/^MFE to Orlando/);
+});
+
 test('the average shown is the one Google gave us, or nothing',()=>{
   assert.equal(lib.googleAverage({price:100,raw_title:'A to B for $100 (Google average $180)'}),180);
   assert.equal(lib.googleAverage({price:100,raw_title:'A to B for $100'}),null);
   assert.equal(lib.googleAverage({price:100,raw_title:'A (Google average $90)'}),null);
   const mail=lib.buildWeeklyEmail(sub('a','DFW'),{elsewhere:false,deals:[deal('1','DFW','<b>Rome',100),deal('2','DFW','Oslo',90,{raw_title:'x'})]},issue);
-  assert.equal(mail.html.match(/You save/g).length,1); assert.match(mail.html,/Usually about \$200\.<br>You save \$100\./);
+  assert.equal(mail.html.match(/You save/g).length,1); assert.match(mail.html,/Google's average: \$200\.<br>You save \$100\./);
   assert.ok(!mail.html.includes('<b>Rome')); assert.ok(!/error fare/i.test(mail.html));
   assert.match(mail.html,/1 Main St/); assert.match(mail.headers['List-Unsubscribe'],/token=tok-a>/);
 });
@@ -102,7 +110,7 @@ test('an alert reaches only people near that airport within their price limit',a
   assert.match(html,/Send alert to 2 subscribers/); assert.match(html,/comeback email has not gone out/); assert.ok(!html.includes('@x.co')&&!html.includes('tok-'));
   assert.deepEqual((await Promise.all([alertRun('POST'),alertRun('POST')])).map(r=>r.status).sort(),[200,409]);
   assert.equal(sentBatches.length,1); assert.deepEqual(sentBatches[0][0].map(e=>e.to),['dal@x.co','all@x.co']);
-  const mail=sentBatches[0][0][0]; assert.equal(mail.subject,'Rare deal: DAL to Rome for $190 (usually about $700)');
+  const mail=sentBatches[0][0][0]; assert.equal(mail.subject,"Rare deal: DAL to Rome for $190 (Google's average is $700)");
   assert.match(mail.html,/73% below/); assert.ok(!mail.html.includes('went quiet')); assert.ok(![...store.values()].join().includes('@'));
 });
 test('one alert per person per week',async()=>{

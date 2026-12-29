@@ -1,0 +1,45 @@
+---
+import { PORTS } from '../lib/home-fares';
+
+interface Props {
+  /** Airports to point out. */
+  codes: string[];
+  /** Name every airport and link it to its guide. */
+  all?: boolean;
+  /** One name for the whole group, set above the first airport. */
+  label?: string;
+}
+const { codes, all = false, label } = Astro.props;
+
+/* The Texas in the logo, with the airports placed the same way as on the homepage. */
+const place = (code: string) => {
+  const [name, lat, lon] = PORTS[code];
+  return { code, name: name.split(/ [(/]/)[0], x: 136 + ((lon + 106.65) / 13.14) * 397, y: 295 + ((36.5 - lat) / 10.66) * 393 };
+};
+const marked = codes.filter((code) => PORTS[code]).map(place);
+const rest = Object.keys(PORTS).filter((code) => !codes.includes(code)).map(place);
+// Neighbors like DFW and Love Field share one name, set above the pair.
+const named = marked.filter((x, i) => marked.findIndex((y) => y.name === x.name) === i);
+// More than three names would cover the map, so those only get marks.
+const labels = label && marked[0] ? [{ ...marked[0], name: label }] : named.length > 3 ? [] : named;
+const wide = (name: string) => name.length * 13.4 + 30;
+const left = (x: number, name: string) => Math.min(Math.max(x - wide(name) / 2, 118), 552 - wide(name));
+---
+
+<div class="texas" aria-hidden={all ? undefined : 'true'}>
+  <svg viewBox="118 280 434 424" role={all ? 'group' : undefined} aria-label={all ? 'Map of Texas airports' : undefined}>
+    <path class="land" d="M245 295H342V356L348 364L362 365L368 371L388 372L398 379L405 377L419 383L426 379L441 384Q470 371 479 375L512 389Q518 390 517 397V438L533 459Q536 464 534 477L535 498L526 519L507 537L493 543L487 551L479 552L476 560L460 565L448 581L435 585L432 592L424 596L420 610L413 614L406 625L403 647L410 677L404 688L397 687L384 673L365 670L344 660L339 649L333 644L328 619L317 609L298 576L287 564L265 560L257 563L250 576L242 582L206 559Q194 552 189 529L183 510L136 453Q132 442 139 441H245Z" />
+    {all ? rest.map((x) => (
+      <a href={`/guides/${x.code.toLowerCase()}`} aria-label={`${PORTS[x.code][0]} airport guide`}>
+        <title>{PORTS[x.code][0]}</title><circle class="hit" cx={x.x} cy={x.y} r="13" /><circle class="pin" cx={x.x} cy={x.y} r="7" />
+      </a>
+    )) : rest.map((x) => <circle class="dot" cx={x.x} cy={x.y} r="4" />)}
+    {marked.map((x) => <circle class="here" cx={x.x} cy={x.y} r="10" />)}
+    {labels.map((x, i) => {
+      // Two marks close together: put the lower one's name under it.
+      const below = labels.some((y, j) => j !== i && Math.abs(y.x - x.x) < 130 && y.y < x.y && x.y - y.y < 60);
+      const y = below ? x.y + 20 : x.y - 58;
+      return <g><rect x={left(x.x, x.name)} y={y} width={wide(x.name)} height="38" rx="10" /><text x={left(x.x, x.name) + wide(x.name) / 2} y={y + 26} text-anchor="middle">{x.name}</text></g>;
+    })}
+  </svg>
+</div>
