@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 import type { buildWeeklyEmail, WeeklySubscriber } from './weekly-email';
 
 export const pageHeaders = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" };
+  'Content-Security-Policy': "default-src 'none'; img-src https://texascheapflights.com; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" };
 export const reply = (text: string, status: number) => new Response(text, { status, headers: pageHeaders });
 export const escapeHtml = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 export const emailClaims = () => supabase.storage.from('email-draft-claims');
